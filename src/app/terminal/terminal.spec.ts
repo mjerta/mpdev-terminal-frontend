@@ -587,6 +587,25 @@ describe('Terminal', () => {
       expect(nav()).toBeNull();
     });
 
+    it('keeps the pill open when a finger taps an arrow', async () => {
+      /*
+        The pill lives inside the surface that starts a hold on touchstart. A tap
+        must not bubble up as a fresh hold, which would hide the pill before the
+        button's click could recall anything.
+      */
+      run('help');
+      await hold();
+      expect(nav()).toBeTruthy();
+
+      const button = nav()!.querySelector('button')!;
+      const tap = new Event('touchstart', { bubbles: true });
+      (tap as unknown as { touches: unknown }).touches = [{ clientX: 100, clientY: 200 }];
+      button.dispatchEvent(tap);
+      fixture.detectChanges();
+
+      expect(nav()).toBeTruthy();
+    });
+
     it('reads a wandering finger as a scroll, not a hold', async () => {
       const surface = fixture.debugElement.query(By.css('.relative'));
       surface.triggerEventHandler('touchstart', {
@@ -631,6 +650,35 @@ describe('Terminal', () => {
       expect(nav()).toBeTruthy();
     });
 
+    it('does not let a touch-level cancel kill a touch hold', async () => {
+      /*
+        The recognizer can retire the whole touch stream with a touchcancel, not
+        just the pointer stream. The finger never left the glass, so the timer
+        must survive and still reveal the arrows.
+      */
+      run('help');
+      const surface = fixture.debugElement.query(By.css('.relative'));
+      surface.triggerEventHandler('touchstart', {
+        touches: [{ clientX: 100, clientY: 200 }],
+      });
+      surface.triggerEventHandler('touchcancel', {});
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      fixture.detectChanges();
+      expect(nav()).toBeTruthy();
+    });
+
+    it('ends the hold when the finger actually lifts', async () => {
+      run('help');
+      const surface = fixture.debugElement.query(By.css('.relative'));
+      surface.triggerEventHandler('touchstart', {
+        touches: [{ clientX: 100, clientY: 200 }],
+      });
+      surface.triggerEventHandler('touchend', {});
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      fixture.detectChanges();
+      expect(nav()).toBeNull();
+    });
+
     it('retires the arrows after a few idle seconds', async () => {
       run('help');
       await hold();
@@ -650,7 +698,7 @@ describe('Terminal', () => {
       expect(nav()).toBeNull();
     });
 
-    it('advertises the hold until the first command runs', async () => {
+    it('shows no hold tip on the live line', async () => {
       const hintText = (): string => {
         const last = paragraphs().at(-1);
         return last?.querySelector('.live-hint')?.textContent?.trim() ?? '';
@@ -663,7 +711,7 @@ describe('Terminal', () => {
       await new Promise((resolve) => setTimeout(resolve, 400));
       fixture.detectChanges();
 
-      expect(hintText()).toBe('tip: hold for history ↑ ↓');
+      expect(hintText()).toBe('');
       run('help');
       expect(hintText()).toBe('');
     });

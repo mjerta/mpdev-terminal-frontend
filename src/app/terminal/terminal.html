@@ -7,11 +7,10 @@
 -->
 <div
   class="relative flex h-full min-h-0 flex-col"
-  (click)="focusCapture()"
   (touchstart)="onHoldTouchStart($event)"
   (touchmove)="onHoldTouchMove($event)"
-  (touchend)="onHoldEnd()"
-  (touchcancel)="onHoldEnd()"
+  (touchend)="onHoldTouchEnd($event)"
+  (touchcancel)="onHoldTouchCancel()"
   (pointerdown)="onHoldStart($event)"
   (pointermove)="onHoldMove($event)"
   (pointerup)="onHoldPointerEnd($event)"
@@ -86,19 +85,32 @@
     a few idle seconds, or as soon as anything is typed or run.
   -->
   @if (historyNav(); as nav) {
+    <!--
+      The pill sits inside the surface that owns the hold listener, so a tap on
+      it would bubble up as a new touchstart, start another hold, and hide the
+      pill before the button's click could fire. Stop the gesture here: the pill
+      is a control, not part of the surface you hold.
+    -->
     <div
       class="history-nav absolute z-10 flex gap-1 rounded-full border border-border bg-card p-1 shadow-lg"
       [style.left.px]="nav.x"
       [style.top.px]="nav.y"
+      (touchstart)="$event.stopPropagation()"
+      (touchend)="$event.stopPropagation()"
+      (touchcancel)="$event.stopPropagation()"
+      (pointerdown)="$event.stopPropagation()"
+      (pointerup)="$event.stopPropagation()"
+      (pointercancel)="$event.stopPropagation()"
+      (click)="$event.stopPropagation()"
     >
-      <!-- preventDefault on pointerdown keeps the tap from moving focus, so the
-           soft keyboard stays up while you walk the history. -->
+      <!-- preventDefault on pointerdown keeps the tap from stealing focus, so
+           pressing an arrow never summons or dismisses the soft keyboard. -->
       <button
         type="button"
         class="flex h-11 w-11 items-center justify-center rounded-full text-foreground transition-colors hover:bg-muted"
         aria-label="Previous command"
         (pointerdown)="$event.preventDefault()"
-        (click)="recallPrevious(); focusCapture()"
+        (click)="recallPrevious()"
       >
         ↑
       </button>
@@ -107,17 +119,11 @@
         class="flex h-11 w-11 items-center justify-center rounded-full text-foreground transition-colors hover:bg-muted"
         aria-label="Next command"
         (pointerdown)="$event.preventDefault()"
-        (click)="recallNext(); focusCapture()"
+        (click)="recallNext()"
       >
         ↓
       </button>
     </div>
-  }
-
-  <!-- Temporary hold telemetry, only with ?debug in the URL. pointer-events:
-       none, so it can sit anywhere without eating the gesture it watches. -->
-  @if (debugEnabled) {
-    <pre class="hold-debug">{{ debugState() + '\n' + debugHold().join('\n') }}</pre>
   }
 
   <!--

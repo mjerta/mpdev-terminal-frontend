@@ -47,15 +47,8 @@ export interface HoldTiming {
 
 export const HOLD_TIMING = new InjectionToken<HoldTiming>('terminal.holdTiming', {
   providedIn: 'root',
-  factory: () => ({ ms: 2000, slopPx: 12, idleMs: 6000 }),
+  factory: () => ({ ms: 1200, slopPx: 12, idleMs: 6000 }),
 });
-
-/**
- * The one-line discoverability note for the hold gesture, shown muted on the
- * live line until the first command runs. A gesture nobody can find is not a
- * feature; this is how it gets found. It fits the committed-line budget.
- */
-const HISTORY_TIP = 'tip: hold for history ↑ ↓';
 
 /**
  * A fictional terminal: no PTY, no shell, no input element doing the work.
@@ -125,27 +118,21 @@ export class Terminal implements TerminalCommandContext {
   private holdTimer: ReturnType<typeof setTimeout> | undefined;
   private hideTimer: ReturnType<typeof setTimeout> | undefined;
   private holdStart: { x: number; y: number } | null = null;
+  private holdMoved = false;
+  private holdFired = false;
   private readonly hold = inject(HOLD_TIMING);
 
   /*
-    Temporary telemetry for the hold gesture, rendered only when the URL carries
-    `?debug`. A phone the gesture fails on cannot open a devtools console, so the
-    console comes to the phone: which events arrive, what the timer does, how
-    much history there is. Remove once the gesture is confirmed everywhere.
+    Tap trial: double-tap goes back one command, triple-tap goes forward. A
+    single tap still focuses the input, but only after the tap window so it does
+    not race a second/third tap. Touch-only; mouse keeps its normal click.
   */
-  protected readonly debugHold = signal<readonly string[]>([]);
-  protected readonly debugEnabled =
-    typeof location !== 'undefined' && location.search.includes('debug');
-
-  protected readonly debugState = computed(
-    () => `commands=${this.commandCount()} nav=${this.historyNav() ? 'shown' : 'hidden'}`,
-  );
-
-  private trace(event: string): void {
-    if (!this.debugEnabled) return;
-    const time = new Date().toISOString().slice(17, 23);
-    this.debugHold.update((log) => [...log.slice(-9), `${time} ${event}`]);
-  }
+  private tapCount = 0;
+  private tapTimer: ReturnType<typeof setTimeout> | undefined;
+  private lastTapAt = 0;
+  private lastTapX = 0;
+  private lastTapY = 0;
+  private readonly tapWindowMs = 320;
 
   /** Whether the view is parked at the bottom, which decides if we auto-follow. */
   private atBottom = true;
@@ -284,16 +271,13 @@ export class Terminal implements TerminalCommandContext {
   );
 
   /**
-   * What the muted span on the live line shows: the loader's hint while booting,
-   * then the hold tip until anything has run. Typing hides either immediately.
+   * What the muted span on the live line shows: the loader's hint while booting.
+   * Typing hides it immediately.
    */
   protected readonly liveHint = computed(() => {
     if (this.input() !== '') return '';
     if (this.boot.showLoader()) return this.boot.hint();
-    // Once anything has been run, the scrollback holds more than the greeting
-    // and the tip has done its job.
-    const untouched = this.scrollback().every((line) => line.kind === 'neofetch');
-    return untouched ? HISTORY_TIP : '';
+    return '';
   });
 
   constructor(
@@ -611,16 +595,17 @@ export class Terminal implements TerminalCommandContext {
     if (event.pointerType === 'touch') return; // touchstart has this one
     // Only the primary button counts; a right-click is not a hold.
     if (event.pointerType === 'mouse' && event.button !== 0) return;
-    this.trace(`pointerdown ${event.pointerType}`);
     this.beginHold(event.clientX, event.clientY);
   }
 
   protected onHoldTouchStart(event: TouchEvent): void {
-    const touch = event.touches[0];
-    if (touch) {
-      this.trace('touchstart');
-      this.beginHold(touch.clientX, touch.clientY);
+    if (event.touches.length > 1) {
+      this.cancelHold();
+      this.resetTaps();
+      return;
     }
+    const touch = event.touches[0];
+    if (touch) this.beginHold(touch.clientX, touch.clientY);
   }
 
   protected onHoldMove(event: PointerEvent): void {
@@ -639,31 +624,50 @@ export class Terminal implements TerminalCommandContext {
    * `pointercancel`, and that must not kill the timer the touch channel started.
    */
   protected onHoldPointerEnd(event: PointerEvent): void {
-    if (event.pointerType === 'touch') {
-      // The event the old wiring died to: log it, do not act on it.
-      this.trace(`ignored ${event.type} (touch)`);
-      return;
-    }
+    // The pointer stream can be retired mid-hold; leave the touch timer alone.
+    if (event.pointerType === 'touch') return;
+    const wasHold = this.holdFired;
+    const moved = this.holdMoved;
     this.cancelHold();
+    if (!wasHold && !moved) this.focusCapture();
   }
 
-  /** A touch really ending: finger lifted, or the gesture became a scroll. */
-  protected onHoldEnd(): void {
-    this.trace('touch end/cancel');
+  /** A real lift: the finger left the glass, so the hold is over. */
+  protected onHoldTouchEnd(event: TouchEvent): void {
+    const touch = event.changedTouches?.[0];
+    const wasHold = this.holdFired;
+    const moved = this.holdMoved;
     this.cancelHold();
+
+    if (wasHold || moved || !touch) return;
+    this.registerTap(touch.clientX, touch.clientY);
+  }
+
+  /**
+   * `touchcancel` is not a lift. The browser sends it when its own long-press
+   * recognizer - or another system gesture - takes the touch stream away, and
+   * the finger can still be down and still. A real lift arrives as `touchend`.
+   *
+   * So the timer keeps running. If the gesture really was interrupted, the cost
+   * is a pill that retires on its own after a few idle seconds; that is cheaper
+   * than a hold that never fires on the phones whose recognizer is awake.
+   */
+  protected onHoldTouchCancel(): void {
+    // The timer keeps running; see above.
   }
 
   private beginHold(x: number, y: number): void {
     this.cancelHold();
     this.hideHistoryNav();
     this.holdStart = { x, y };
-    this.trace(`timer start (${Math.round(x)},${Math.round(y)})`);
+    this.holdMoved = false;
+    this.holdFired = false;
     this.holdTimer = setTimeout(() => {
       this.holdTimer = undefined;
-      this.holdStart = null;
-      this.trace(`timer fired, commands=${this.commands().length}`);
       // No history yet means there is nothing to walk back to.
       if (this.commands().length === 0) return;
+      this.holdFired = true;
+      this.resetTaps();
       this.showHistoryNav(x, y);
     }, this.hold.ms);
   }
@@ -672,7 +676,8 @@ export class Terminal implements TerminalCommandContext {
     if (!this.holdTimer || !this.holdStart) return;
     const moved = Math.hypot(x - this.holdStart.x, y - this.holdStart.y);
     if (moved > this.hold.slopPx) {
-      this.trace(`move ${Math.round(moved)}px, cancelled`);
+      this.holdMoved = true;
+      this.resetTaps();
       this.cancelHold();
     }
   }
@@ -685,8 +690,46 @@ export class Terminal implements TerminalCommandContext {
     this.holdStart = null;
   }
 
+  private registerTap(x: number, y: number): void {
+    const now = Date.now();
+    const near = Math.hypot(x - this.lastTapX, y - this.lastTapY) < 28;
+    const recent = now - this.lastTapAt < this.tapWindowMs;
+
+    if (recent && near) this.tapCount += 1;
+    else this.tapCount = 1;
+
+    this.lastTapAt = now;
+    this.lastTapX = x;
+    this.lastTapY = y;
+
+    if (this.tapTimer !== undefined) clearTimeout(this.tapTimer);
+
+    // Triple tap resolves immediately: forward one in history.
+    if (this.tapCount >= 3) {
+      this.tapCount = 0;
+      this.recallNext();
+      return;
+    }
+
+    // Wait to see if another tap is coming; then resolve single/double.
+    this.tapTimer = setTimeout(() => {
+      const count = this.tapCount;
+      this.tapCount = 0;
+      this.tapTimer = undefined;
+      if (count === 2) this.recallPrevious();
+      else if (count === 1) this.focusCapture();
+    }, this.tapWindowMs);
+  }
+
+  private resetTaps(): void {
+    this.tapCount = 0;
+    if (this.tapTimer !== undefined) {
+      clearTimeout(this.tapTimer);
+      this.tapTimer = undefined;
+    }
+  }
+
   private showHistoryNav(clientX: number, clientY: number): void {
-    this.trace('nav shown');
     /*
       Positioned in host coordinates and clamped so the pill cannot leave the
       terminal, even for a hold at the very edge. The width is a constant: the
