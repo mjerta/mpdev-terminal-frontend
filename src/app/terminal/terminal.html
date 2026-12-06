@@ -40,6 +40,9 @@
           [uptimeMs]="line.uptimeMs ?? 0"
           [commands]="commandCount()"
         />
+      } @else if (line.kind === 'cv') {
+        <!-- Another snapshot block: the YAML belongs to this invocation only. -->
+        <app-cv [cv]="line.cv!" />
       } @else {
         <p class="break-all whitespace-pre-wrap" [class.prompt-gap]="showsGapBefore(line.kind)">
           @for (seg of segmentsFor(line); track $index) {
@@ -92,7 +95,7 @@
       is a control, not part of the surface you hold.
     -->
     <div
-      class="history-nav absolute z-10 flex gap-1 rounded-full border border-border bg-card p-1 shadow-lg"
+      class="history-nav absolute z-10 flex gap-1 border border-border bg-card p-1 shadow-lg font-mono"
       [style.left.px]="nav.x"
       [style.top.px]="nav.y"
       (touchstart)="$event.stopPropagation()"
@@ -107,21 +110,30 @@
            pressing an arrow never summons or dismisses the soft keyboard. -->
       <button
         type="button"
-        class="flex h-11 w-11 items-center justify-center rounded-full text-foreground transition-colors hover:bg-muted"
+        class="flex h-10 w-10 items-center justify-center border border-border bg-background text-foreground text-sm leading-none hover:bg-muted active:bg-muted"
         aria-label="Previous command"
         (pointerdown)="$event.preventDefault()"
         (click)="recallPrevious()"
       >
-        ↑
+        [^]
       </button>
       <button
         type="button"
-        class="flex h-11 w-11 items-center justify-center rounded-full text-foreground transition-colors hover:bg-muted"
+        class="flex h-10 w-10 items-center justify-center border border-border bg-background text-foreground text-sm leading-none hover:bg-muted active:bg-muted"
         aria-label="Next command"
         (pointerdown)="$event.preventDefault()"
         (click)="recallNext()"
       >
-        ↓
+        [v]
+      </button>
+      <button
+        type="button"
+        class="flex h-10 min-w-12 items-center justify-center border border-border bg-background px-2 text-foreground text-xs leading-none hover:bg-muted active:bg-muted"
+        aria-label="Run command"
+        (pointerdown)="$event.preventDefault()"
+        (click)="submitInput()"
+      >
+        [RET]
       </button>
     </div>
   }

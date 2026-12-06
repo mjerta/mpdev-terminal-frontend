@@ -26,6 +26,10 @@ export interface TerminalCommandContext {
    * is not this file's business.
    */
   showNeofetch(): void;
+  /** Resolve the current CV and append its YAML block. */
+  showCv(): Promise<void>;
+  /** Resolve the current CV and download it as a PDF file. */
+  downloadCv(): Promise<void | number>;
   /** The fonts that can be selected, in the order `--list` shows them. */
   fontCatalogue(): readonly FontChoice[];
   /** The family in use right now, whether or not it was saved. */
@@ -127,6 +131,38 @@ const neofetch: TerminalCommand = {
   summary: 'show system information with the mpdev logo',
   run(context) {
     context.showNeofetch();
+  },
+};
+
+/** The CV is a structured YAML block, or a downloadable PDF when asked. */
+const cv: TerminalCommand = {
+  name: 'cv',
+  summary: "show Maarten's CV as YAML",
+  run(context, args) {
+    let wantsDownload = false;
+    for (const arg of args) {
+      if (arg === '--help' || arg === '-h') {
+        context.printOutput([
+          'usage: cv [--download]',
+          '',
+          '  show Maarten\'s CV as YAML',
+          '  --download, -d   download the CV as PDF',
+          '  --help, -h       show this help',
+        ]);
+        return;
+      }
+      if (arg === '--download' || arg === '-d' || arg === '-download') wantsDownload = true;
+      else if (arg.startsWith('-')) {
+        context.printOutput([`cv: ${arg}: unknown option`, 'try: cv --help']);
+        return EXIT_USAGE;
+      } else {
+        context.printOutput([`cv: ${arg}: unexpected argument`, 'try: cv --help']);
+        return EXIT_USAGE;
+      }
+    }
+
+    if (wantsDownload) return context.downloadCv();
+    return context.showCv();
   },
 };
 
@@ -302,7 +338,14 @@ const font: TerminalCommand = {
   },
 };
 
-export const TERMINAL_COMMANDS: readonly TerminalCommand[] = [clear, history, help, neofetch, font];
+export const TERMINAL_COMMANDS: readonly TerminalCommand[] = [
+  clear,
+  history,
+  help,
+  neofetch,
+  cv,
+  font,
+];
 
 /**
  * The reply for input that names no command, worded the way bash words it:

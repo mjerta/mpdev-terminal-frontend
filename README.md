@@ -6,6 +6,7 @@ This project was generated using [Angular CLI](https://github.com/angular/angula
 
 - [The `neofetch` block](docs/neofetch.md) - how the report is produced, streamed in a word at
   a time, and measured to keep its block letters square
+- [The `cv` block](docs/cv.md) - the static CV source, its future backend seam, and the YAML renderer
 
 ## Development server
 

@@ -373,6 +373,32 @@ describe('Terminal', () => {
     });
   });
 
+  describe('cv', () => {
+    const block = (): HTMLElement | null =>
+      (fixture.nativeElement as HTMLElement).querySelector('app-cv');
+
+    it('resolves the source and places the YAML block', async () => {
+      run('cv');
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      fixture.detectChanges();
+
+      expect(block()).toBeTruthy();
+      expect(block()?.querySelector('pre.yaml')).toBeTruthy();
+    });
+
+    it('is erased by clear without erasing command history', async () => {
+      run('cv');
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      fixture.detectChanges();
+      expect(block()).toBeTruthy();
+
+      run('clear');
+      expect(block()).toBeNull();
+      run('history');
+      expect(outputs()).toContain('1  cv');
+    });
+  });
+
   describe('motd', () => {
     const boot = (): TerminalBoot => TestBed.inject(TerminalBoot);
     const blocks = (): HTMLElement[] =>

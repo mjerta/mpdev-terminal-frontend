@@ -109,6 +109,10 @@ export interface TerminalConfig {
   readonly reveal: {
     readonly msPerToken: number;
   };
+  /** How the `cv` YAML arrives on screen (one token/chunk at a time). */
+  readonly cvReveal: {
+    readonly msPerToken: number;
+  };
   /**
    * What `neofetch` claims about this machine.
    *
@@ -266,6 +270,10 @@ export const FICTIONAL_TERMINAL: TerminalConfig = {
   reveal: {
     // ~27 words in the report, so the whole thing lands in about a second.
     msPerToken: 38,
+  },
+  cvReveal: {
+    // YAML is longer than neofetch, so a slightly slower token pace stays readable.
+    msPerToken: 28,
   },
   system: {
     // The fiction, stated plainly: a browser page presenting itself as a

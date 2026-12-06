@@ -1,0 +1,8 @@
+<!--
+  aria-busy only while the document is arriving. No aria-live: announcing every
+  revealed line would make a screen reader hear the CV in unusable fragments.
+-->
+<pre
+  class="yaml"
+  [attr.aria-busy]="done() ? null : 'true'"
+><code>@for (line of shownLines(); track $index) {<span class="yaml-line">@for (segment of line.segments; track $index) {@if (segment.kind === 'link') {<a class="link" [href]="segment.text" target="_blank" rel="noopener noreferrer">{{ segment.text }}</a>} @else {<span [class]="segment.kind">{{ segment.text }}</span>}}</span>}@if (!done()) {<span class="stream-caret" aria-hidden="true"></span>}</code></pre>

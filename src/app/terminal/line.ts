@@ -1,15 +1,17 @@
+import { CvProfile } from './cv/cv.model';
+
 /**
  * Which prompt a line was typed at, or none at all. `primary` is PS1 (the
  * starship-flavoured prompt), `continuation` is PS2 (what bash shows after a
  * trailing backslash), and `output` is machine text a command printed, which
  * carries no prompt.
  *
- * `neofetch` is the one entry that is not text at all: it is a placeholder for a
- * component, because that report is a logo plus a two-column layout and cannot be
- * expressed as the monospace lines `output` is limited to. Everything else stays
+ * `neofetch` and `cv` are entries that are not text at all: they are placeholders
+ * for components, because a two-column report and a highlighted YAML document
+ * need more structure than the monospace `output` strings. Everything else stays
  * a string on purpose, so the common case keeps needing no cell measurement.
  */
-export type LineKind = 'primary' | 'continuation' | 'output' | 'neofetch';
+export type LineKind = 'primary' | 'continuation' | 'output' | 'neofetch' | 'cv';
 
 /** One physical line of scrollback, in the shape the template renders it. */
 export interface RenderLine {
@@ -23,6 +25,8 @@ export interface RenderLine {
    * still say "12s", the way the terminal printed it.
    */
   readonly uptimeMs?: number;
+  /** For `cv` only: the resolved snapshot the YAML component should render. */
+  readonly cv?: CvProfile;
   /**
    * For a primary prompt: whether the previous command had failed at the moment
    * this line was echoed, which decides `❯` vs `✗`.

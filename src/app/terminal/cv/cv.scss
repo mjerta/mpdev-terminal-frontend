@@ -1,0 +1,59 @@
+:host {
+  display: block;
+}
+
+.yaml {
+  margin: 0;
+  /* Lines own their wrapping; pre's default would make the page pan sideways. */
+  white-space: normal;
+}
+
+.yaml code {
+  /* Tailwind preflight gives code its own family; follow the terminal instead. */
+  font: inherit;
+}
+
+.yaml-line {
+  display: block;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.key {
+  color: var(--primary);
+  font-weight: 700;
+}
+
+.marker,
+.punctuation {
+  color: var(--text-muted);
+}
+
+.scalar {
+  color: var(--text-main);
+}
+
+.string {
+  color: var(--accent);
+}
+
+.comment {
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+.link {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+
+.link:hover {
+  color: var(--primary);
+}
+
+/* Solid, one-cell cursor while more YAML is coming; retired when it is done. */
+.stream-caret::after {
+  content: '\00a0';
+  background-color: var(--primary);
+}

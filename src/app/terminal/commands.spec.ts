@@ -33,6 +33,8 @@ function fakeContext(
     commandList: () => [],
     printOutput: (lines) => printed.push([...lines]),
     showNeofetch: () => {},
+    showCv: async () => {},
+    downloadCv: async () => {},
     fontCatalogue: () => catalogue,
     currentFont: () => catalogue.find((choice) => choice.id === currentId) ?? catalogue[0],
     savedFontId: () => savedId,
@@ -115,6 +117,62 @@ describe('neofetch', () => {
     // Text output would mean the component never gets a chance to lay out the
     // logo and the report, which is the whole reason this command exists.
     expect(printed).toHaveLength(0);
+  });
+});
+
+describe('cv', () => {
+  it('asks for the YAML block rather than printing flattened lines', async () => {
+    let blocks = 0;
+    const { context, printed } = fakeContext();
+    context.showCv = async () => {
+      blocks++;
+    };
+
+    await command('cv')?.run(context, []);
+
+    expect(blocks).toBe(1);
+    expect(printed).toHaveLength(0);
+  });
+
+  it('downloads a PDF when asked', async () => {
+    let downloads = 0;
+    const { context, printed } = fakeContext();
+    context.downloadCv = async () => {
+      downloads++;
+    };
+
+    await command('cv')?.run(context, ['--download']);
+
+    expect(downloads).toBe(1);
+    expect(printed).toHaveLength(0);
+  });
+
+  it('accepts -d as the short download flag', async () => {
+    let downloads = 0;
+    const { context } = fakeContext();
+    context.downloadCv = async () => {
+      downloads++;
+    };
+
+    await command('cv')?.run(context, ['-d']);
+    expect(downloads).toBe(1);
+  });
+
+  it('shows help', async () => {
+    const { context, printed } = fakeContext();
+    const outcome = await command('cv')?.run(context, ['--help']);
+
+    expect(outcome).toBeUndefined();
+    expect(printed[0][0]).toContain('usage: cv');
+    expect(printed[0].join('\n')).toContain('--download');
+  });
+
+  it('rejects unknown options', async () => {
+    const { context, printed } = fakeContext();
+    const outcome = await command('cv')?.run(context, ['--nope']);
+
+    expect(outcome).toBe(EXIT_USAGE);
+    expect(printed[0][0]).toContain('unknown option');
   });
 });
 

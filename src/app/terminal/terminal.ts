@@ -3,6 +3,7 @@ import {
   DestroyRef,
   ElementRef,
   InjectionToken,
+  afterNextRender,
   afterRenderEffect,
   computed,
   effect,
@@ -23,6 +24,10 @@ import {
 import { SettingsStore } from './settings.store';
 import { LineKind, RenderLine, spliceBlock, trailingBackslashes } from './line';
 import { Neofetch } from './neofetch/neofetch';
+import { CvBlock } from './cv/cv';
+import { CV_SOURCE } from './cv/cv.source';
+import { CvProfile } from './cv/cv.model';
+import { downloadCvPdf } from './cv/cv.pdf';
 import { buildContinuation, buildPrompt, PromptSegment } from './prompt';
 import { FICTIONAL_TERMINAL, FontChoice, TerminalConfig } from './terminal.config';
 import { VisibleViewport } from './visible-viewport';
@@ -73,7 +78,7 @@ export const HOLD_TIMING = new InjectionToken<HoldTiming>('terminal.holdTiming',
   selector: 'app-terminal',
   templateUrl: './terminal.html',
   styleUrl: './terminal.scss',
-  imports: [Neofetch],
+  imports: [Neofetch, CvBlock],
 })
 export class Terminal implements TerminalCommandContext {
   protected readonly config: TerminalConfig = FICTIONAL_TERMINAL;
@@ -160,6 +165,7 @@ export class Terminal implements TerminalCommandContext {
   /** Read only for its `height` signal, which the scroll pin depends on. */
   private readonly viewport = inject(VisibleViewport);
   private readonly store = inject(CommandStore);
+  private readonly cvSource = inject(CV_SOURCE);
   /**
    * This visitor's name, loaded from IndexedDB. `guest` shows for the moment
    * before it resolves, because IndexedDB reads are asynchronous where a
@@ -331,6 +337,26 @@ export class Terminal implements TerminalCommandContext {
       // Only follow the output if the user is already parked at the bottom, so
       // scrolling back through the log is not yanked away by the next line.
       if (el && this.atBottom) el.scrollTop = el.scrollHeight;
+    });
+
+    // Streaming blocks (neofetch/cv) grow after they are appended, so the
+    // scrollback signal alone won't re-pin. Keep following while at bottom.
+    afterNextRender(() => {
+      const el = this.scroller()?.nativeElement;
+      if (!el) return;
+      const stick = (): void => {
+        if (this.atBottom) el.scrollTop = el.scrollHeight;
+      };
+      const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(stick) : null;
+      ro?.observe(el);
+      const mo = typeof MutationObserver !== 'undefined'
+        ? new MutationObserver(stick)
+        : null;
+      mo?.observe(el, { childList: true, subtree: true, characterData: true });
+      destroyRef.onDestroy(() => {
+        ro?.disconnect();
+        mo?.disconnect();
+      });
     });
 
     void this.restore();
@@ -733,15 +759,21 @@ export class Terminal implements TerminalCommandContext {
     /*
       Positioned in host coordinates and clamped so the pill cannot leave the
       terminal, even for a hold at the very edge. The width is a constant: the
-      pill contains two fixed-size buttons, so it never needs measuring.
+      pill contains fixed-size buttons, so it never needs measuring.
     */
     const rect = this.host.nativeElement.getBoundingClientRect();
-    const half = 64;
+    const half = 96;
     this.historyNav.set({
       x: Math.min(Math.max(clientX - rect.left, half), rect.width - half),
       y: Math.max(clientY - rect.top, 72),
     });
     this.remainVisible();
+  }
+
+  /** Submit the current line from the on-screen button. */
+  protected submitInput(): void {
+    this.settleCaret();
+    void this.submit();
   }
 
   protected hideHistoryNav(): void {
@@ -883,6 +915,28 @@ export class Terminal implements TerminalCommandContext {
       uptimeMs: this.boot.uptimeMs(),
     };
     this.scrollback.update((scrollback) => [...scrollback, block]);
+  }
+
+  /**
+   * Resolve before appending, so the line owns the exact CV snapshot it prints.
+   * The async source is the future HTTP/LinkedIn seam; the command stays the same.
+   */
+  async showCv(): Promise<void> {
+    const cv: CvProfile = await this.cvSource.load();
+    const block: RenderLine = { text: '', kind: 'cv', cv };
+    this.scrollback.update((scrollback) => [...scrollback, block]);
+  }
+
+  /** Download the current CV as a PDF file. */
+  async downloadCv(): Promise<void | number> {
+    const cv: CvProfile = await this.cvSource.load();
+    try {
+      downloadCvPdf(cv);
+      this.printOutput(['Downloaded maarten-postma-cv.pdf']);
+    } catch {
+      this.printOutput(['cv: could not create the PDF download']);
+      return 1;
+    }
   }
 
   /** The selectable fonts. Config order, which is the order `--list` should show. */
