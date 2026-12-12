@@ -1,0 +1,71 @@
+:host {
+  display: block;
+}
+
+.kanban {
+  margin: 0.35rem 0 0.5rem;
+}
+
+.kanban-head {
+  display: flex;
+  gap: 0.75rem;
+  align-items: baseline;
+  margin-bottom: 0.4rem;
+  flex-wrap: wrap;
+}
+
+.kanban-title {
+  font-weight: 700;
+}
+
+.kanban-board {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 0.6rem;
+  align-items: start;
+}
+
+.kanban-col {
+  border: 1px solid var(--color-border, #444);
+  min-width: 0;
+}
+
+.kanban-col-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.2rem 0.45rem;
+  border-bottom: 1px solid var(--color-border, #444);
+}
+
+.kanban-col-name {
+  font-weight: 600;
+}
+
+.kanban-col-body {
+  padding: 0.35rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-height: 2.5rem;
+}
+
+.kanban-empty {
+  padding: 0.2rem 0.1rem;
+}
+
+.kanban-card {
+  border: 1px solid var(--color-border, #444);
+  padding: 0.3rem 0.4rem;
+}
+
+.kanban-card-name {
+  font-weight: 600;
+}
+
+.kanban-card-meta,
+.kanban-card-desc {
+  font-size: 0.9em;
+  margin-top: 0.15rem;
+  word-break: break-word;
+}

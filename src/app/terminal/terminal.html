@@ -43,6 +43,8 @@
       } @else if (line.kind === 'cv') {
         <!-- Another snapshot block: the YAML belongs to this invocation only. -->
         <app-cv [cv]="line.cv!" />
+      } @else if (line.kind === 'kanban') {
+        <app-kanban [board]="line.kanban!" />
       } @else {
         <p class="break-all whitespace-pre-wrap" [class.prompt-gap]="showsGapBefore(line.kind)">
           @for (seg of segmentsFor(line); track $index) {

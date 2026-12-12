@@ -26,6 +26,8 @@ import { LineKind, RenderLine, spliceBlock, trailingBackslashes } from './line';
 import { Neofetch } from './neofetch/neofetch';
 import { CvBlock } from './cv/cv';
 import { CV_SOURCE } from './cv/cv.source';
+import { KanbanBlock } from './kanban/kanban';
+import { KANBAN_SOURCE } from './kanban/kanban.source';
 import { CvProfile } from './cv/cv.model';
 import { downloadCvPdf } from './cv/cv.pdf';
 import { buildContinuation, buildPrompt, PromptSegment } from './prompt';
@@ -78,7 +80,7 @@ export const HOLD_TIMING = new InjectionToken<HoldTiming>('terminal.holdTiming',
   selector: 'app-terminal',
   templateUrl: './terminal.html',
   styleUrl: './terminal.scss',
-  imports: [Neofetch, CvBlock],
+  imports: [Neofetch, CvBlock, KanbanBlock],
 })
 export class Terminal implements TerminalCommandContext {
   protected readonly config: TerminalConfig = FICTIONAL_TERMINAL;
@@ -166,6 +168,7 @@ export class Terminal implements TerminalCommandContext {
   private readonly viewport = inject(VisibleViewport);
   private readonly store = inject(CommandStore);
   private readonly cvSource = inject(CV_SOURCE);
+  private readonly kanbanSource = inject(KANBAN_SOURCE) as import('./kanban/kanban.source').GatewayKanbanSource;
   /**
    * This visitor's name, loaded from IndexedDB. `guest` shows for the moment
    * before it resolves, because IndexedDB reads are asynchronous where a
@@ -385,6 +388,9 @@ export class Terminal implements TerminalCommandContext {
     destroyRef.onDestroy(() => {
       alive = false;
     });
+    // Capture OAuth redirect token before anything else renders.
+    this.consumeKanbanTokenFromUrl();
+
     if (this.config.user) {
       // Nothing to look up, but the source still counts as settled.
       this.boot.mark('identity');
@@ -937,6 +943,158 @@ export class Terminal implements TerminalCommandContext {
       this.printOutput(['cv: could not create the PDF download']);
       return 1;
     }
+  }
+
+  /** Start Google OAuth via gateway; token comes back in URL hash. */
+  kanbanLogin(): void | number {
+    if (typeof window === 'undefined') return 1;
+    const gatewayOrigin = this.kanbanGatewayOrigin();
+    const returnTo = window.location.origin + window.location.pathname;
+    const url = gatewayOrigin + '/auth/terminal/login?returnTo=' + encodeURIComponent(returnTo);
+    this.printOutput(['Redirecting to Google login...']);
+    window.location.href = url;
+  }
+
+  private kanbanGatewayOrigin(): string {
+    // base is like https://gateway.mpdev.nl/project-manager-backend/api/v1
+    try {
+      return new URL(this.kanbanSourceBase()).origin;
+    } catch {
+      return 'https://gateway.mpdev.nl';
+    }
+  }
+
+  private kanbanSourceBase(): string {
+    // GatewayKanbanSource stores baseUrl privately; read via known shape.
+    return (this.kanbanSource as unknown as { baseUrl?: string }).baseUrl
+      ?? 'https://gateway.mpdev.nl/project-manager-backend/api/v1';
+  }
+
+  private consumeKanbanTokenFromUrl(): void {
+    if (typeof window === 'undefined') return;
+    const hash = window.location.hash?.startsWith('#') ? window.location.hash.slice(1) : '';
+    if (!hash) return;
+    const params = new URLSearchParams(hash);
+    const token = params.get('access_token') || params.get('token');
+    if (!token) return;
+    this.kanbanSource.setToken(token);
+    // Clean the URL so the token doesn't linger in history.
+    const clean = window.location.origin + window.location.pathname + window.location.search;
+    window.history.replaceState(null, '', clean);
+    this.printOutput(['kanban: logged in (token saved)']);
+  }
+
+  /** Read-only Kanban board snapshot from the project-manager API (via gateway). */
+  async showKanban(): Promise<void | number> {
+    try {
+      const board = await this.kanbanSource.load();
+      const block: RenderLine = { text: '', kind: 'kanban', kanban: board };
+      this.scrollback.update((scrollback) => [...scrollback, block]);
+    } catch (err) {
+      this.printOutput([`kanban: could not load board (${this.errorMessage(err)})`]);
+      return 1;
+    }
+  }
+
+  kanbanLogout(): void {
+    this.kanbanSource.clearToken();
+    this.printOutput(['kanban: token cleared']);
+  }
+
+  async kanbanProjects(): Promise<void | number> {
+    try {
+      const projects = await this.kanbanSource.listProjects();
+      if (projects.length === 0) {
+        this.printOutput(['No projects.']);
+        return;
+      }
+      this.printOutput(projects.map((p) => `${p.id}  ${p.title}${p.description ? ` - ${p.description}` : ''}`));
+    } catch (err) {
+      this.printOutput([`kanban: could not list projects (${this.errorMessage(err)})`]);
+      return 1;
+    }
+  }
+
+  async kanbanStatuses(): Promise<void | number> {
+    try {
+      const statuses = await this.kanbanSource.listStatuses();
+      if (statuses.length === 0) {
+        this.printOutput(['No statuses.']);
+        return;
+      }
+      this.printOutput(statuses.map((s) => `${s.id}  ${s.name}${s.description ? ` - ${s.description}` : ''}`));
+    } catch (err) {
+      this.printOutput([`kanban: could not list statuses (${this.errorMessage(err)})`]);
+      return 1;
+    }
+  }
+
+  async kanbanAddProject(title: string, description: string): Promise<void | number> {
+    try {
+      const created = await this.kanbanSource.createProject({ title, description });
+      this.printOutput([`created project ${created.id}: ${created.title}`]);
+      await this.showKanban();
+    } catch (err) {
+      this.printOutput([`kanban: could not create project (${this.errorMessage(err)})`]);
+      return 1;
+    }
+  }
+
+  async kanbanAddTask(projectId: number, statusId: number, name: string, description: string): Promise<void | number> {
+    try {
+      const created = await this.kanbanSource.createTask({
+        projectId,
+        statusId,
+        name,
+        description,
+      });
+      this.printOutput([`created task ${created.id}: ${created.name} [project ${created.projectId}, status ${created.statusId}]`]);
+      await this.showKanban();
+    } catch (err) {
+      this.printOutput([`kanban: could not create task (${this.errorMessage(err)})`]);
+      return 1;
+    }
+  }
+
+  async kanbanMoveTask(taskId: number, statusId: number): Promise<void | number> {
+    try {
+      const task = await this.kanbanSource.getTask(taskId);
+      const updated = await this.kanbanSource.updateTask(taskId, {
+        name: task.name,
+        description: task.description ?? '',
+        projectId: task.projectId,
+        statusId,
+      });
+      this.printOutput([`moved task ${updated.id}: ${updated.name} -> status ${updated.statusId} (${updated.statusName})`]);
+      await this.showKanban();
+    } catch (err) {
+      this.printOutput([`kanban: could not move task (${this.errorMessage(err)})`]);
+      return 1;
+    }
+  }
+
+  async kanbanEditTask(
+    taskId: number,
+    patch: { name?: string; description?: string; projectId?: number; statusId?: number },
+  ): Promise<void | number> {
+    try {
+      const task = await this.kanbanSource.getTask(taskId);
+      const updated = await this.kanbanSource.updateTask(taskId, {
+        name: patch.name ?? task.name,
+        description: patch.description ?? task.description ?? '',
+        projectId: patch.projectId ?? task.projectId,
+        statusId: patch.statusId ?? task.statusId,
+      });
+      this.printOutput([`updated task ${updated.id}: ${updated.name}`]);
+      await this.showKanban();
+    } catch (err) {
+      this.printOutput([`kanban: could not update task (${this.errorMessage(err)})`]);
+      return 1;
+    }
+  }
+
+  private errorMessage(err: unknown): string {
+    return err instanceof Error ? err.message : 'unknown error';
   }
 
   /** The selectable fonts. Config order, which is the order `--list` should show. */

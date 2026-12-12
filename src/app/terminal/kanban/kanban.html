@@ -1,0 +1,40 @@
+<div class="kanban" aria-label="Kanban board">
+  <div class="kanban-head text-foreground">
+    <span class="kanban-title">[ KANBAN ]</span>
+    <span class="text-muted-foreground">
+      {{ projectCount() }} projects · {{ taskCount() }} tasks · read-only
+    </span>
+  </div>
+
+  <div class="kanban-board">
+    @for (col of columns(); track col.status.id) {
+      <section class="kanban-col">
+        <div class="kanban-col-head">
+          <span class="kanban-col-name text-foreground">{{ col.status.name }}</span>
+          <span class="kanban-count text-muted-foreground">{{ col.tasks.length }}</span>
+        </div>
+        <div class="kanban-col-body">
+          @if (col.tasks.length === 0) {
+            <div class="kanban-empty text-muted-foreground">- empty</div>
+          } @else {
+            @for (task of col.tasks; track task.id) {
+              <article class="kanban-card">
+                <div class="kanban-card-name text-foreground">{{ task.name }}</div>
+                @if (task.projectTitle) {
+                  <div class="kanban-card-meta text-muted-foreground">#{{ task.projectId }} {{ task.projectTitle }}</div>
+                }
+                @if (task.description) {
+                  <div class="kanban-card-desc text-muted-foreground">{{ task.description }}</div>
+                }
+              </article>
+            }
+          }
+        </div>
+      </section>
+    }
+  </div>
+
+  @if (columns().length === 0) {
+    <div class="text-muted-foreground">No statuses found. (Is the project-manager API reachable?)</div>
+  }
+</div>
