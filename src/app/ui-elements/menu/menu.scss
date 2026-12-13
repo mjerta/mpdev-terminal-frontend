@@ -52,19 +52,28 @@
   margin: 0.35rem 0;
 }
 
-.menu-back {
-  appearance: none;
+.menu-section-bar {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.45rem 0.875rem;
   background: transparent;
-  border: 1px solid var(--color-border);
-  color: var(--color-foreground);
+  border: 0;
+  border-bottom: 1px solid var(--color-border);
+  color: inherit;
   font: inherit;
-  font-size: 0.8rem;
-  line-height: 1;
-  padding: 0.2rem 0.45rem;
   cursor: pointer;
-  border-radius: 0.25rem;
+  text-align: left;
 }
 
-.menu-back:hover {
+.menu-section-bar:hover {
   background: var(--color-muted);
+}
+
+.menu-back-arrow {
+  color: var(--color-primary);
+  font-family: var(--font-terminal, monospace);
+  font-size: 0.9rem;
+  line-height: 1;
 }
