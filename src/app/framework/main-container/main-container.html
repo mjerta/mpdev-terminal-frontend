@@ -3,9 +3,14 @@
   class="flex min-h-0 grow flex-col overflow-x-hidden bg-surface pt-safe pr-safe pb-safe pl-safe text-foreground"
 >
   <header class="flex justify-end p-4 pb-0 sm:p-6 sm:pb-0">
-    <!-- Explicit pair rather than [(selectedId)]: chooseTheme is the save hook,
-         and two-way binding would write the signal without going through it. -->
-    <app-theme-dropdown [selectedId]="currentTheme()" (selectedIdChange)="chooseTheme($event)" />
+    <app-menu
+      [themes]="themes"
+      [fonts]="fonts"
+      [themeId]="currentTheme()"
+      [fontId]="activeFontId()"
+      [loggedIn]="isLoggedIn()"
+      (action)="onMenuAction($event)"
+    />
   </header>
 
   <!-- Fills exactly what is left under the header: main is a definite-height

@@ -1,0 +1,78 @@
+.menu-item {
+  display: flex;
+  width: 100%;
+  cursor: pointer;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.5rem 0.875rem;
+  text-align: left;
+  font-size: 0.875rem;
+  color: var(--color-foreground);
+  background: transparent;
+  border: 0;
+  transition: background-color 0.15s ease;
+}
+
+.menu-item:hover {
+  background: var(--color-muted);
+}
+
+.menu-item-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.menu-prompt {
+  color: var(--color-primary);
+  font-family: var(--font-terminal, monospace);
+  flex: 0 0 auto;
+}
+
+.menu-value {
+  color: var(--color-muted-foreground);
+  font-size: 0.75rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: right;
+}
+
+.menu-hint {
+  color: var(--color-muted-foreground);
+  font-size: 0.75rem;
+  flex: 0 0 auto;
+}
+
+.menu-divider {
+  height: 1px;
+  background: var(--color-border);
+  margin: 0.35rem 0;
+}
+
+.menu-section-bar {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.45rem 0.875rem;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+.menu-section-bar:hover {
+  background: var(--color-muted);
+}
+
+.menu-back-arrow {
+  color: var(--color-primary);
+  font-family: var(--font-terminal, monospace);
+  font-size: 0.9rem;
+  line-height: 1;
+}

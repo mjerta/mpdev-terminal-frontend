@@ -1,0 +1,176 @@
+<div class="relative inline-block text-left">
+  <button
+    type="button"
+    (click)="toggle()"
+    class="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-border bg-card px-3.5 py-2 text-sm font-medium text-foreground shadow-sm transition-colors hover:bg-muted"
+    aria-haspopup="menu"
+    [attr.aria-expanded]="isOpen()"
+    aria-label="Open menu"
+  >
+    <span class="text-muted-foreground">[</span>
+    <span>menu</span>
+    <span class="text-muted-foreground">]</span>
+    <svg
+      class="h-4 w-4 text-muted-foreground transition-transform duration-200"
+      [class.rotate-180]="isOpen()"
+      fill="none"
+      viewBox="0 0 24 24"
+      stroke="currentColor"
+      aria-hidden="true"
+    >
+      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+    </svg>
+  </button>
+
+  @if (isOpen()) {
+    <div class="fixed inset-0 z-40" (click)="close()"></div>
+
+    <div
+      class="absolute right-0 z-50 mt-2 w-72 max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-border bg-card py-1.5 shadow-xl"
+      role="menu"
+    >
+      @if (section() === 'root') {
+        <div class="max-h-[70vh] overflow-y-auto py-1">
+          <button type="button" class="menu-item" (click)="openSection('theme')" role="menuitem">
+            <span class="menu-item-left">
+              <span class="menu-prompt">❯</span>
+              <span>theme</span>
+            </span>
+            <span class="menu-value">{{ currentThemeName() }}</span>
+          </button>
+
+          <button type="button" class="menu-item" (click)="openSection('font')" role="menuitem">
+            <span class="menu-item-left">
+              <span class="menu-prompt">❯</span>
+              <span>font</span>
+            </span>
+            <span class="menu-value">{{ currentFontName() }}</span>
+          </button>
+
+          <div class="menu-divider"></div>
+          <div class="px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+            Commands
+          </div>
+
+          <button type="button" class="menu-item" (click)="run('neofetch')" role="menuitem">
+            <span class="menu-item-left"><span class="menu-prompt">❯</span><span>neofetch</span></span>
+            <span class="menu-hint">system info</span>
+          </button>
+
+          <button type="button" class="menu-item" (click)="openSection('cv')" role="menuitem">
+            <span class="menu-item-left"><span class="menu-prompt">❯</span><span>cv</span></span>
+            <span class="menu-value">options →</span>
+          </button>
+
+          <button type="button" class="menu-item" (click)="openSection('kanban')" role="menuitem">
+            <span class="menu-item-left"><span class="menu-prompt">❯</span><span>kanban</span></span>
+            <span class="menu-value">options →</span>
+          </button>
+
+          <button type="button" class="menu-item" (click)="run('history')" role="menuitem">
+            <span class="menu-item-left"><span class="menu-prompt">❯</span><span>history</span></span>
+            <span class="menu-hint">commands</span>
+          </button>
+          <button type="button" class="menu-item" (click)="run('help')" role="menuitem">
+            <span class="menu-item-left"><span class="menu-prompt">❯</span><span>help</span></span>
+            <span class="menu-hint">list</span>
+          </button>
+          <button type="button" class="menu-item" (click)="run('clear')" role="menuitem">
+            <span class="menu-item-left"><span class="menu-prompt">❯</span><span>clear</span></span>
+            <span class="menu-hint">screen</span>
+          </button>
+
+          <div class="menu-divider"></div>
+
+          @if (loggedIn()) {
+            <button type="button" class="menu-item" (click)="run('logout')" role="menuitem">
+              <span class="menu-item-left"><span class="menu-prompt">❯</span><span>logout</span></span>
+              <span class="menu-hint">account</span>
+            </button>
+          } @else {
+            <button type="button" class="menu-item" (click)="run('login')" role="menuitem">
+              <span class="menu-item-left"><span class="menu-prompt">❯</span><span>login</span></span>
+              <span class="menu-hint">Google</span>
+            </button>
+          }
+        </div>
+
+      } @else if (section() === 'theme') {
+        <button type="button" class="menu-section-bar" (click)="back()" aria-label="Back to menu">
+          <span class="menu-back-arrow" aria-hidden="true">←</span>
+          <span class="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Theme</span>
+        </button>
+        <div class="max-h-[60vh] overflow-y-auto py-1">
+          @for (t of themes(); track t.id) {
+            <button type="button" class="menu-item" (click)="pickTheme(t.id)" role="menuitemradio" [attr.aria-checked]="themeId() === t.id">
+              <span>{{ t.name }}</span>
+              @if (themeId() === t.id) {
+                <span class="h-1.5 w-1.5 rounded-full bg-primary"></span>
+              }
+            </button>
+          }
+        </div>
+
+      } @else if (section() === 'font') {
+        <button type="button" class="menu-section-bar" (click)="back()" aria-label="Back to menu">
+          <span class="menu-back-arrow" aria-hidden="true">←</span>
+          <span class="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Font</span>
+        </button>
+        <div class="max-h-[60vh] overflow-y-auto py-1">
+          <button type="button" class="menu-item" (click)="run('font')" role="menuitem">
+            <span class="menu-item-left"><span class="menu-prompt">❯</span><span>font</span></span>
+            <span class="menu-hint">show current</span>
+          </button>
+          <div class="menu-divider"></div>
+          @for (f of fonts(); track f.id) {
+            <button type="button" class="menu-item" (click)="pickFont(f.id)" role="menuitemradio" [attr.aria-checked]="fontId() === f.id">
+              <span class="min-w-0 truncate">{{ f.label }}</span>
+              @if (fontId() === f.id) {
+                <span class="h-1.5 w-1.5 rounded-full bg-primary"></span>
+              }
+            </button>
+          }
+          <div class="px-3 py-2 text-[11px] text-muted-foreground">
+            Selecting a font applies and saves it.
+          </div>
+        </div>
+
+      } @else if (section() === 'cv') {
+        <button type="button" class="menu-section-bar" (click)="back()" aria-label="Back to menu">
+          <span class="menu-back-arrow" aria-hidden="true">←</span>
+          <span class="text-xs font-semibold uppercase tracking-wider text-muted-foreground">CV</span>
+        </button>
+        <div class="max-h-[60vh] overflow-y-auto py-1">
+          <button type="button" class="menu-item" (click)="run('cv')" role="menuitem">
+            <span class="menu-item-left"><span class="menu-prompt">❯</span><span>cv</span></span>
+            <span class="menu-hint">show CV</span>
+          </button>
+          <button type="button" class="menu-item" (click)="run('cv --download')" role="menuitem">
+            <span class="menu-item-left"><span class="menu-prompt">❯</span><span>cv --download</span></span>
+            <span class="menu-hint">download PDF</span>
+          </button>
+        </div>
+
+      } @else if (section() === 'kanban') {
+        <button type="button" class="menu-section-bar" (click)="back()" aria-label="Back to menu">
+          <span class="menu-back-arrow" aria-hidden="true">←</span>
+          <span class="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Kanban</span>
+        </button>
+        <div class="max-h-[60vh] overflow-y-auto py-1">
+          <button type="button" class="menu-item" (click)="run('kanban')" role="menuitem">
+            <span class="menu-item-left"><span class="menu-prompt">❯</span><span>kanban</span></span>
+            <span class="menu-hint">show board</span>
+          </button>
+          <button type="button" class="menu-item" (click)="run('kanban projects')" role="menuitem">
+            <span class="menu-item-left"><span class="menu-prompt">❯</span><span>kanban projects</span></span>
+            <span class="menu-hint">list</span>
+          </button>
+          <button type="button" class="menu-item" (click)="run('kanban statuses')" role="menuitem">
+            <span class="menu-item-left"><span class="menu-prompt">❯</span><span>kanban statuses</span></span>
+            <span class="menu-hint">list</span>
+          </button>
+        </div>
+      }
+    </div>
+  }
+</div>

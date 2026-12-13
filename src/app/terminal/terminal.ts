@@ -94,6 +94,13 @@ export class Terminal implements TerminalCommandContext {
    */
   readonly theme = input('tokyo-night');
 
+  /** True while a command is executing (prevents overlapping menu runs). */
+  private running = false;
+  /** Public read for the menu. */
+  readonly activeFontId = computed(() => this.fontChoice().id);
+  /** Public read for the menu. */
+  readonly loggedIn = computed(() => this.account() !== null);
+
   /** Lines on screen, oldest first. Empty entries are kept: a shell still shows a prompt. */
   protected readonly scrollback = signal<readonly RenderLine[]>([]);
   /** The persisted command history, oldest first. */
@@ -907,6 +914,30 @@ export class Terminal implements TerminalCommandContext {
     void this.submit();
   }
 
+  /** Run a command as if typed (used by the menu). Leaves the current draft alone. */
+  async runCommand(line: string): Promise<void> {
+    if (this.running) return;
+    this.running = true;
+    this.hideHistoryNav();
+    this.exitBrowsing();
+    try {
+      const command = spliceBlock(line);
+      this.recordBlock(line);
+      this.rememberCommand(command);
+      if (command.trim() === '') return;
+      const resolution = resolveCommand(command);
+      if (resolution.found) {
+        const outcome = resolution.command.run(this, resolution.args);
+        this.lastStatus.set((outcome instanceof Promise ? await outcome : outcome) ?? 0);
+        return;
+      }
+      this.printOutput([commandNotFound(this.config.shell, resolution.name)]);
+      this.lastStatus.set(EXIT_NOT_FOUND);
+    } finally {
+      this.running = false;
+    }
+  }
+
   protected hideHistoryNav(): void {
     this.historyNav.set(null);
     if (this.hideTimer !== undefined) {
@@ -943,6 +974,7 @@ export class Terminal implements TerminalCommandContext {
    * accident is not possible here: submit only ever happens on a closed line.
    */
   private async submit(): Promise<void> {
+    if (this.running) return;
     /*
       Running a line ends the walk, whatever it was showing. The recalled command
       is recorded as a fresh history entry below, which is exactly what bash does.
@@ -958,6 +990,8 @@ export class Terminal implements TerminalCommandContext {
     }
 
     this.input.set('');
+    this.running = true;
+    try {
 
     // Splice once, up front: the command that runs, the command remembered and the
     // command `history` prints are all the same one string, so they cannot drift.
@@ -991,6 +1025,9 @@ export class Terminal implements TerminalCommandContext {
 
     this.printOutput([commandNotFound(this.config.shell, resolution.name)]);
     this.lastStatus.set(EXIT_NOT_FOUND);
+    } finally {
+      this.running = false;
+    }
   }
 
   /** Echo a finished block on screen, one entry per physical line. Not persisted. */
