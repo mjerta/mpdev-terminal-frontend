@@ -132,9 +132,9 @@ describe('MainContainer', () => {
     const settings = new FakeSettings({ theme: 'dracula' });
     await render(settings);
 
-    // The dropdown is live while booting; picking must win over the slow load.
-    const dropdown = fixture.debugElement.query((el) => el.name === 'app-theme-dropdown');
-    dropdown.triggerEventHandler('selectedIdChange', 'nord');
+    // The menu is live while booting; picking must win over the slow load.
+    const menu = fixture.debugElement.query((el) => el.name === 'app-menu');
+    menu.triggerEventHandler('action', { kind: 'theme', id: 'nord' });
     fixture.detectChanges();
     expect(themeAttr()).toBe('nord');
 

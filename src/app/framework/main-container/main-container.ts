@@ -1,26 +1,28 @@
-import { Component, effect, inject, signal } from '@angular/core';
-import { ThemeDropdown } from '../../ui-elements/theme-dropdown/theme-dropdown';
+import { Component, effect, inject, signal, viewChild } from '@angular/core';
+import { Menu, MenuAction } from '../../ui-elements/menu/menu';
 import { Card } from '../../ui-elements/card/card';
 import { CardGrid } from '../../ui-elements/card-grid/card-grid';
 import { SettingsStore } from '../../terminal/settings.store';
 import { TerminalBoot } from '../../terminal/boot';
 import { Terminal } from '../../terminal/terminal';
 import { THEMES } from '../themes';
+import { FICTIONAL_TERMINAL } from '../../terminal/terminal.config';
 
 const DEFAULT_THEME = 'tokyo-night';
 
 @Component({
   selector: 'app-main-container',
   standalone: true,
-  imports: [ThemeDropdown, Card, CardGrid, Terminal],
+  imports: [Menu, Card, CardGrid, Terminal],
   templateUrl: './main-container.html',
   styleUrl: './main-container.scss',
 })
 export class MainContainer {
   protected readonly themes = THEMES;
+  protected readonly fonts = FICTIONAL_TERMINAL.fonts;
 
   /**
-   * Single source of truth for the active theme, shared with the dropdown.
+   * Single source of truth for the active theme, shared with the menu.
    *
    * Deliberately still the default while the boot screen is up: the stored choice
    * is held in `storedTheme` and applied at reveal, so the palette you actually
@@ -34,6 +36,7 @@ export class MainContainer {
 
   protected readonly settings = inject(SettingsStore);
   private readonly boot = inject(TerminalBoot);
+  private readonly terminal = viewChild(Terminal);
 
   /** Loaded from storage, applied once the boot screen lifts. */
   private readonly storedTheme = signal<string | null>(null);
@@ -70,12 +73,31 @@ export class MainContainer {
     });
   }
 
+  protected activeFontId(): string {
+    return this.terminal()?.activeFontId() ?? this.fonts[0].id;
+  }
+
+  protected isLoggedIn(): boolean {
+    return this.terminal()?.loggedIn() ?? false;
+  }
+
+  protected onMenuAction(action: MenuAction): void {
+    if (action.kind === 'theme') {
+      this.chooseTheme(action.id);
+      return;
+    }
+    if (action.kind === 'font') {
+      // Run through the terminal command so it echoes + persists like the real command.
+      void this.terminal()?.runCommand(`font ${action.id} --save`);
+      return;
+    }
+    if (action.kind === 'command') {
+      void this.terminal()?.runCommand(action.command);
+    }
+  }
+
   /**
-   * Dropdown writes here via explicit binding, which is also the save hook.
-   *
-   * Accepts undefined because the dropdown's `selectedId` is `model<string>()`
-   * with no default, so its change event is typed `string | undefined` even
-   * though every real selection carries an id.
+   * Apply and persist a theme choice.
    */
   protected chooseTheme(id: string | undefined): void {
     if (!id) return;
