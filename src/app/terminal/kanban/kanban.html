@@ -35,14 +35,18 @@
           <div class="kanban-col-head">
             <span class="kanban-col-name text-foreground">{{ col.status.name }}</span>
             <span class="kanban-count text-muted-foreground">{{ col.tasks.length }}</span>
+            <button
+              type="button"
+              class="kanban-add"
+              (click)="openAddTask(col.status.id)"
+              [attr.aria-label]="'Add task to ' + col.status.name"
+              title="Add task"
+            >[+]</button>
           </div>
           <div
             class="kanban-col-body"
             [class.is-drop-target]="dropStatusId() === col.status.id"
             [attr.data-status-id]="col.status.id"
-            (dragover)="onDragOver($event, col.status.id)"
-            (dragleave)="onDragLeave(col.status.id)"
-            (drop)="onDrop($event, col.status.id)"
           >
             @if (col.tasks.length === 0) {
               <div class="kanban-empty text-muted-foreground">- empty</div>
@@ -52,9 +56,7 @@
                 class="kanban-card"
                 [class.is-dragging]="draggingTaskId() === task.id"
                 [class.is-touch-dragging]="touchDraggingId() === task.id"
-                draggable="true"
-                (dragstart)="onDragStart($event, task)"
-                (dragend)="onDragEnd()"
+                [class.is-pending]="isPending(task)"
                 (pointerdown)="onCardPointerDown($event, task)"
                 (pointermove)="onCardPointerMove($event)"
                 (pointerup)="onCardPointerUp($event)"
@@ -62,6 +64,9 @@
               >
                 <div class="kanban-card-name text-foreground">
                   <span class="text-muted-foreground">#{{ task.id }}</span> {{ task.name }}
+                  @if (isPending(task)) {
+                    <span class="kanban-card-progress text-muted-foreground">{{ pendingPercent() }}%</span>
+                  }
                 </div>
                 @if (task.description) {
                   <div class="kanban-card-desc text-muted-foreground">{{ task.description }}</div>
@@ -99,13 +104,17 @@
           }
         </div>
       }
+      <button type="button" class="kanban-project-card kanban-project-add" (click)="openAddProject()">
+        <div class="kanban-card-name text-foreground">[+ new project]</div>
+      </button>
     </div>
   }
+
   @if (touchGhost(); as ghost) {
     <article
       class="kanban-card kanban-ghost"
-      [style.left.px]="ghost.x - ghost.offsetX"
-      [style.top.px]="ghost.y - ghost.offsetY"
+      [style.left.px]="ghost.left"
+      [style.top.px]="ghost.top"
       [style.width.px]="ghost.width"
     >
       <div class="kanban-card-name text-foreground">
@@ -115,5 +124,40 @@
         <div class="kanban-card-desc text-muted-foreground">{{ ghost.task.description }}</div>
       }
     </article>
+  }
+
+  @if (form(); as f) {
+    <div class="kanban-modal-backdrop" (click)="closeForm()">
+      <div class="kanban-modal" (click)="$event.stopPropagation()">
+        <div class="kanban-modal-head">
+          <span class="text-foreground">[ {{ formTitle() }} ]</span>
+          <button type="button" class="kanban-expand" (click)="closeForm()" aria-label="Close">[x]</button>
+        </div>
+        <label class="kanban-field">
+          <span class="kanban-field-label text-muted-foreground">{{ formFieldLabel() }}</span>
+          <input
+            class="kanban-input"
+            type="text"
+            [value]="formName()"
+            (input)="formName.set($any($event.target).value)"
+            [attr.placeholder]="formFieldLabel()"
+          />
+        </label>
+        <label class="kanban-field">
+          <span class="kanban-field-label text-muted-foreground">description</span>
+          <textarea
+            class="kanban-input kanban-textarea"
+            rows="2"
+            [value]="formDesc()"
+            (input)="formDesc.set($any($event.target).value)"
+            placeholder="description (optional)"
+          ></textarea>
+        </label>
+        <div class="kanban-modal-actions">
+          <button type="button" class="kanban-expand" (click)="submitForm()">[save]</button>
+          <button type="button" class="kanban-expand" (click)="closeForm()">[cancel]</button>
+        </div>
+      </div>
+    </div>
   }
 </div>

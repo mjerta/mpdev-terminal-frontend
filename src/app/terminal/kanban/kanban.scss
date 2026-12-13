@@ -210,9 +210,9 @@
   }
 }
 
-.kanban-card[draggable='true'] {
+.kanban-card {
   cursor: grab;
-  touch-action: pan-y;
+  touch-action: none;
 }
 
 .kanban-card.is-dragging,
@@ -235,4 +235,108 @@
   outline: 1px dashed var(--color-accent-3, #ffb86c);
   outline-offset: -2px;
   background: rgba(255, 184, 108, 0.06);
+}
+
+.kanban-card.is-pending {
+  opacity: 0.6;
+  border-style: dashed;
+  animation: kanban-pending 0.9s ease-in-out infinite;
+}
+
+.kanban-card-progress {
+  font-size: 0.8em;
+  font-weight: 400;
+  margin-left: 0.5em;
+  opacity: 0.85;
+}
+
+@keyframes kanban-pending {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 0.9; }
+}
+
+.kanban-add {
+  appearance: none;
+  background: transparent;
+  border: 1px solid var(--color-border, #444);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  padding: 0 0.4rem;
+  line-height: inherit;
+  margin-left: auto;
+}
+
+.kanban-add:hover {
+  border-color: var(--color-accent-3, #ffb86c);
+  color: var(--color-accent-3, #ffb86c);
+}
+
+.kanban-project-add {
+  margin-top: 0.35rem;
+}
+
+.kanban-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 12vh;
+  background: rgba(0, 0, 0, 0.5);
+}
+
+.kanban-modal {
+  width: min(26rem, calc(100% - 1.5rem));
+  background: var(--background, #1a1b26);
+  border: 1px solid var(--color-border, #444);
+  padding: 0.6rem;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
+}
+
+.kanban-modal-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.kanban-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  margin-bottom: 0.5rem;
+}
+
+.kanban-field-label {
+  font-size: 0.85em;
+}
+
+.kanban-input {
+  appearance: none;
+  background: transparent;
+  border: 1px solid var(--color-border, #444);
+  color: inherit;
+  font: inherit;
+  padding: 0.25rem 0.45rem;
+  width: 100%;
+}
+
+.kanban-input:focus {
+  outline: none;
+  border-color: var(--color-accent-3, #ffb86c);
+}
+
+.kanban-textarea {
+  resize: vertical;
+  min-height: 3rem;
+}
+
+.kanban-modal-actions {
+  display: flex;
+  gap: 0.5rem;
+  justify-content: flex-end;
+  margin-top: 0.25rem;
 }

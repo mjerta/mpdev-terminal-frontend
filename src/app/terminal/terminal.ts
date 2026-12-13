@@ -834,7 +834,7 @@ export class Terminal implements TerminalCommandContext {
   /** Don't steal focus/keyboard when the user tapped an interactive control. */
   private isInteractiveTarget(target: EventTarget | null): boolean {
     if (!(target instanceof Element)) return false;
-    return !!target.closest('button, a, input, textarea, select, [role="button"], .kanban-card, .kanban-project-card, .kanban-project');
+    return !!target.closest('button, a, input, textarea, select, [role="button"], .kanban-card, .kanban-project-card, .kanban-project, .kanban-modal, .kanban-modal-backdrop');
   }
 
   /** A deliberate right swipe executes the current input. */
@@ -1272,13 +1272,64 @@ export class Terminal implements TerminalCommandContext {
         projectId: task.projectId,
         statusId: event.statusId,
       });
-      const board = await this.kanbanSource.load();
-      this.scrollback.update((lines) =>
-        lines.map((line, i) => (i === lineIndex && line.kind === 'kanban' ? { ...line, kanban: board } : line)),
-      );
+      await this.refreshKanbanLine(lineIndex);
     } catch (err) {
       this.printOutput([`kanban: could not move task (${this.errorMessage(err)})`]);
     }
+  }
+
+  protected async onKanbanTaskEdited(
+    lineIndex: number,
+    event: { taskId: number; patch: { name?: string; description?: string } },
+  ): Promise<void> {
+    try {
+      const task = await this.kanbanSource.getTask(event.taskId);
+      await this.kanbanSource.updateTask(event.taskId, {
+        name: event.patch.name ?? task.name,
+        description: event.patch.description ?? task.description ?? '',
+        projectId: task.projectId,
+        statusId: task.statusId,
+      });
+      await this.refreshKanbanLine(lineIndex);
+    } catch (err) {
+      this.printOutput([`kanban: could not edit task (${this.errorMessage(err)})`]);
+    }
+  }
+
+  protected async onKanbanTaskAdded(
+    lineIndex: number,
+    event: { name: string; description: string; projectId: number; statusId: number },
+  ): Promise<void> {
+    try {
+      await this.kanbanSource.createTask({
+        name: event.name,
+        description: event.description,
+        projectId: event.projectId,
+        statusId: event.statusId,
+      });
+      await this.refreshKanbanLine(lineIndex);
+    } catch (err) {
+      this.printOutput([`kanban: could not add task (${this.errorMessage(err)})`]);
+    }
+  }
+
+  protected async onKanbanProjectAdded(
+    lineIndex: number,
+    event: { title: string; description: string },
+  ): Promise<void> {
+    try {
+      await this.kanbanSource.createProject({ title: event.title, description: event.description });
+      await this.refreshKanbanLine(lineIndex);
+    } catch (err) {
+      this.printOutput([`kanban: could not add project (${this.errorMessage(err)})`]);
+    }
+  }
+
+  private async refreshKanbanLine(lineIndex: number): Promise<void> {
+    const board = await this.kanbanSource.load();
+    this.scrollback.update((lines) =>
+      lines.map((line, i) => (i === lineIndex && line.kind === 'kanban' ? { ...line, kanban: board } : line)),
+    );
   }
 
   private errorMessage(err: unknown): string {
