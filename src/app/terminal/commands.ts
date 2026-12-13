@@ -32,8 +32,10 @@ export interface TerminalCommandContext {
   downloadCv(): Promise<void | number>;
   /** Fetch and show a read-only Kanban board snapshot. */
   showKanban(): Promise<void | number>;
-  kanbanLogin(): void | number;
-  kanbanLogout(): void;
+  /** Start Google OAuth login flow. */
+  login(): void | number;
+  /** Clear saved auth token. */
+  logout(): void;
   kanbanProjects(): Promise<void | number>;
   kanbanStatuses(): Promise<void | number>;
   kanbanAddProject(title: string, description: string): Promise<void | number>;
@@ -183,14 +185,14 @@ const KANBAN_HELP = [
   'usage: kanban [command]',
   '',
   '  kanban                         show board (read-only)',
-  '  kanban login                   login via Google (redirect)',
   '  kanban projects                list projects (ids)',
   '  kanban statuses                list statuses (ids)',
-  '  kanban logout                  clear saved JWT',
   '  kanban add-project <title> [description]',
   '  kanban add-task <projectId> <statusId> <name> [description]',
   '  kanban move <taskId> <statusId>',
   '  kanban edit-task <taskId> [--name N] [--desc D] [--status ID] [--project ID]',
+  '',
+  '  note: use `login` / `logout` for authentication',
 ];
 
 function asInt(value: string): number | null {
@@ -198,6 +200,32 @@ function asInt(value: string): number | null {
   const n = Number(value);
   return Number.isSafeInteger(n) && n > 0 ? n : null;
 }
+
+/** Google OAuth login (gateway redirect). */
+const login: TerminalCommand = {
+  name: 'login',
+  summary: 'log in via Google',
+  run(context, args) {
+    if (args.length > 0) {
+      context.printOutput(['usage: login']);
+      return EXIT_USAGE;
+    }
+    return context.login();
+  },
+};
+
+/** Clear saved auth token. */
+const logout: TerminalCommand = {
+  name: 'logout',
+  summary: 'log out',
+  run(context, args) {
+    if (args.length > 0) {
+      context.printOutput(['usage: logout']);
+      return EXIT_USAGE;
+    }
+    return context.logout();
+  },
+};
 
 /** Kanban board (read) + basic project/task mutations (PoC). */
 const kanban: TerminalCommand = {
@@ -210,16 +238,6 @@ const kanban: TerminalCommand = {
     if (sub === '--help' || sub === '-h' || sub === 'help') {
       context.printOutput(KANBAN_HELP);
       return;
-    }
-
-    if (sub === 'login') {
-      if (rest.length > 0) { context.printOutput(['usage: kanban login']); return EXIT_USAGE; }
-      return context.kanbanLogin();
-    }
-
-    if (sub === 'logout') {
-      if (rest.length > 0) { context.printOutput(['usage: kanban logout']); return EXIT_USAGE; }
-      return context.kanbanLogout();
     }
 
     if (sub === 'projects') {
@@ -488,6 +506,8 @@ export const TERMINAL_COMMANDS: readonly TerminalCommand[] = [
   help,
   neofetch,
   cv,
+  login,
+  logout,
   kanban,
   font,
 ];

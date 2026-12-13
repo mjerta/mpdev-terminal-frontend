@@ -44,9 +44,9 @@
         <!-- Another snapshot block: the YAML belongs to this invocation only. -->
         <app-cv [cv]="line.cv!" />
       } @else if (line.kind === 'kanban') {
-        <app-kanban [board]="line.kanban!" />
+        <app-kanban [board]="line.kanban!" (taskMoved)="onKanbanTaskMoved($index, $event)" />
       } @else {
-        <p class="break-all whitespace-pre-wrap" [class.prompt-gap]="showsGapBefore(line.kind)">
+        <p class="whitespace-pre-wrap break-words" [class.prompt-gap]="showsGapBefore(line.kind)">
           @for (seg of segmentsFor(line); track $index) {
             <span [class]="seg.classes">{{ seg.text }}</span>
           }
@@ -62,8 +62,12 @@
     -->
     @for (line of logicalLines(); track $index) {
       <p
-        class="break-all whitespace-pre-wrap"
+        class="whitespace-pre-wrap break-words live-line"
         [class.prompt-gap]="showsGapBefore($index === 0 ? 'primary' : 'continuation')"
+        [class.swipe-exit]="swipeExit() && swipeOffsetX() === 0"
+        [class.swipe-dragging]="swipeDragging()"
+        [style.transform]="swipeOffsetX() > 0 ? 'translateX(' + (swipeExit() ? 480 : swipeOffsetX()) + 'px)' : null"
+        [style.opacity]="swipeExit() && swipeOffsetX() > 0 ? '0' : swipeOpacity()"
       >
         @for (seg of liveSegments($index === 0); track $index) {
           <span [class]="seg.classes">{{ seg.text }}</span>
@@ -137,6 +141,13 @@
       >
         [RET]
       </button>
+    </div>
+  }
+
+  @if (historyToast(); as toast) {
+    <div class="history-toast" [attr.data-tone]="toast.tone" aria-live="polite">
+      <span class="history-toast-label">[{{ toast.label }}]</span>
+      <span class="history-toast-detail">{{ toast.detail }}</span>
     </div>
   }
 

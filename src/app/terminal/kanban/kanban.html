@@ -1,40 +1,119 @@
-<div class="kanban" aria-label="Kanban board">
+<div class="kanban" [class.is-expanded]="expanded()" aria-label="Kanban board">
   <div class="kanban-head text-foreground">
     <span class="kanban-title">[ KANBAN ]</span>
-    <span class="text-muted-foreground">
-      {{ projectCount() }} projects · {{ taskCount() }} tasks · read-only
+    <span class="text-muted-foreground kanban-head-meta">
+      {{ projectCount() }} projects
+      @if (selectedProject(); as project) {
+        · {{ project.title }} · {{ taskCount() }} tasks
+      }
     </span>
+    <button
+      type="button"
+      class="kanban-expand"
+      (click)="toggleExpanded()"
+      [attr.aria-label]="expanded() ? 'Close kanban' : 'Enlarge kanban'"
+      [attr.title]="expanded() ? 'Close' : 'Enlarge'"
+    >
+      {{ expanded() ? '[x]' : '[ ]' }}
+    </button>
   </div>
 
-  <div class="kanban-board">
-    @for (col of columns(); track col.status.id) {
-      <section class="kanban-col">
-        <div class="kanban-col-head">
-          <span class="kanban-col-name text-foreground">{{ col.status.name }}</span>
-          <span class="kanban-count text-muted-foreground">{{ col.tasks.length }}</span>
-        </div>
-        <div class="kanban-col-body">
-          @if (col.tasks.length === 0) {
-            <div class="kanban-empty text-muted-foreground">- empty</div>
-          } @else {
+  @if (selectedProject(); as project) {
+    <div class="kanban-nav">
+      <button type="button" class="kanban-project" (click)="selectProject(null)">
+        ← projects
+      </button>
+      <span class="kanban-current text-foreground">{{ project.title }}</span>
+      @if (project.description) {
+        <span class="text-muted-foreground">- {{ project.description }}</span>
+      }
+    </div>
+
+    <div class="kanban-board">
+      @for (col of columns(); track col.status.id) {
+        <section class="kanban-col">
+          <div class="kanban-col-head">
+            <span class="kanban-col-name text-foreground">{{ col.status.name }}</span>
+            <span class="kanban-count text-muted-foreground">{{ col.tasks.length }}</span>
+          </div>
+          <div
+            class="kanban-col-body"
+            [class.is-drop-target]="dropStatusId() === col.status.id"
+            [attr.data-status-id]="col.status.id"
+            (dragover)="onDragOver($event, col.status.id)"
+            (dragleave)="onDragLeave(col.status.id)"
+            (drop)="onDrop($event, col.status.id)"
+          >
+            @if (col.tasks.length === 0) {
+              <div class="kanban-empty text-muted-foreground">- empty</div>
+            }
             @for (task of col.tasks; track task.id) {
-              <article class="kanban-card">
-                <div class="kanban-card-name text-foreground">{{ task.name }}</div>
-                @if (task.projectTitle) {
-                  <div class="kanban-card-meta text-muted-foreground">#{{ task.projectId }} {{ task.projectTitle }}</div>
-                }
+              <article
+                class="kanban-card"
+                [class.is-dragging]="draggingTaskId() === task.id"
+                [class.is-touch-dragging]="touchDraggingId() === task.id"
+                draggable="true"
+                (dragstart)="onDragStart($event, task)"
+                (dragend)="onDragEnd()"
+                (pointerdown)="onCardPointerDown($event, task)"
+                (pointermove)="onCardPointerMove($event)"
+                (pointerup)="onCardPointerUp($event)"
+                (pointercancel)="onCardPointerCancel()"
+              >
+                <div class="kanban-card-name text-foreground">
+                  <span class="text-muted-foreground">#{{ task.id }}</span> {{ task.name }}
+                </div>
                 @if (task.description) {
                   <div class="kanban-card-desc text-muted-foreground">{{ task.description }}</div>
                 }
               </article>
             }
+          </div>
+        </section>
+      }
+    </div>
+
+    @if (columns().length === 0) {
+      <div class="text-muted-foreground">No statuses found. (Is the project-manager API reachable?)</div>
+    }
+  } @else {
+    <div class="kanban-project-menu" aria-label="Projects">
+      <div class="kanban-menu-title text-muted-foreground">select a project:</div>
+      @if (projects().length === 0) {
+        <div class="text-muted-foreground">(no projects)</div>
+      } @else {
+        <div class="kanban-project-list">
+          @for (project of projects(); track project.id) {
+            <button
+              type="button"
+              class="kanban-project-card"
+              (click)="selectProject(project.id)"
+            >
+              <div class="kanban-card-name text-foreground">
+                <span class="text-muted-foreground">[{{ project.id }}]</span> {{ project.title }}
+              </div>
+              @if (project.description) {
+                <div class="kanban-card-desc text-muted-foreground">{{ project.description }}</div>
+              }
+            </button>
           }
         </div>
-      </section>
-    }
-  </div>
-
-  @if (columns().length === 0) {
-    <div class="text-muted-foreground">No statuses found. (Is the project-manager API reachable?)</div>
+      }
+    </div>
+  }
+  @if (touchGhost(); as ghost) {
+    <article
+      class="kanban-card kanban-ghost"
+      [style.left.px]="ghost.x - ghost.offsetX"
+      [style.top.px]="ghost.y - ghost.offsetY"
+      [style.width.px]="ghost.width"
+    >
+      <div class="kanban-card-name text-foreground">
+        <span class="text-muted-foreground">#{{ ghost.task.id }}</span> {{ ghost.task.name }}
+      </div>
+      @if (ghost.task.description) {
+        <div class="kanban-card-desc text-muted-foreground">{{ ghost.task.description }}</div>
+      }
+    </article>
   }
 </div>

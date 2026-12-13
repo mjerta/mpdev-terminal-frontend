@@ -31,7 +31,8 @@ export interface PromptSegment {
 const EMPHASIS = 'font-bold text-ansi-cyan';
 
 /** starship shows no user@host locally; kept here, deliberately unemphasised. */
-const IDENTITY = 'text-muted-foreground';
+const IDENTITY =
+  'text-muted-foreground inline-block max-w-[8rem] sm:max-w-[16rem] overflow-hidden text-ellipsis whitespace-nowrap align-bottom';
 
 export interface PromptParts {
   readonly user: string;

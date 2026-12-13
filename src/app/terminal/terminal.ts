@@ -107,6 +107,17 @@ export class Terminal implements TerminalCommandContext {
   protected readonly typing = signal(false);
   private typingTimer: ReturnType<typeof setTimeout> | undefined;
 
+  /** Brief slide-out when a swipe-right submits the command. */
+  protected readonly swipeExit = signal(false);
+  /** Live horizontal drag offset for swipe-to-submit. */
+  protected readonly swipeOffsetX = signal(0);
+  protected readonly swipeDragging = signal(false);
+  protected readonly swipeOpacity = computed(() => {
+    const x = this.swipeOffsetX();
+    if (x <= 0) return null;
+    return String(Math.max(0.25, 1 - x / 280));
+  });
+
   /*
     History browsing. `historyIndex` is null while the live line is your own
     text; once you walk back it is the position in `commands` being shown, and
@@ -122,11 +133,14 @@ export class Terminal implements TerminalCommandContext {
    * already looking at.
    */
   protected readonly historyNav = signal<{ x: number; y: number } | null>(null);
+  protected readonly historyToast = signal<{ label: string; detail: string; tone: 'oldest' | 'newest' | 'middle' | 'draft' } | null>(null);
   private holdTimer: ReturnType<typeof setTimeout> | undefined;
   private hideTimer: ReturnType<typeof setTimeout> | undefined;
+  private historyToastTimer: ReturnType<typeof setTimeout> | undefined;
   private holdStart: { x: number; y: number } | null = null;
   private holdMoved = false;
   private holdFired = false;
+  private swipeStart: { x: number; y: number } | null = null;
   private readonly hold = inject(HOLD_TIMING);
 
   /*
@@ -175,9 +189,11 @@ export class Terminal implements TerminalCommandContext {
    * configured `user` is not.
    */
   private readonly guest = signal<string | null>(null);
+  /** Logged-in account label derived from the saved JWT, if any. */
+  private readonly account = signal<string | null>(null);
 
-  /** A configured user pins the name; otherwise guests get a generated one. */
-  protected readonly user = computed(() => this.config.user ?? this.guest() ?? 'guest');
+  /** A configured user pins the name; otherwise logged-in account, then guest. */
+  protected readonly user = computed(() => this.config.user ?? this.account() ?? this.guest() ?? 'guest');
 
   /*
     The prompt is a list of styled segments rather than one string, because that
@@ -585,7 +601,12 @@ export class Terminal implements TerminalCommandContext {
     } else {
       this.historyIndex = Math.max(0, this.historyIndex - 1);
     }
-    this.input.set(history[this.historyIndex]);
+    const idx = this.historyIndex;
+    const cmd = history[idx];
+    this.input.set(cmd);
+    const total = history.length;
+    const tone = idx === 0 ? 'oldest' : (idx === total - 1 ? 'newest' : 'middle');
+    this.showHistoryToast(`history ${idx + 1}/${total}`, this.toastDetail(cmd), tone);
     this.remainVisible();
   }
 
@@ -596,11 +617,18 @@ export class Terminal implements TerminalCommandContext {
     const history = this.commands();
     if (this.historyIndex < history.length - 1) {
       this.historyIndex += 1;
-      this.input.set(history[this.historyIndex]);
+      const idx = this.historyIndex;
+      const cmd = history[idx];
+      this.input.set(cmd);
+      const total = history.length;
+      const tone = idx === total - 1 ? 'newest' : (idx === 0 ? 'oldest' : 'middle');
+      this.showHistoryToast(`history ${idx + 1}/${total}`, this.toastDetail(cmd), tone);
     } else {
       this.historyIndex = null;
-      this.input.set(this.draft);
+      const draft = this.draft;
+      this.input.set(draft);
       this.draft = '';
+      this.showHistoryToast('draft', draft ? this.toastDetail(draft) : '(empty)', 'draft');
     }
     this.remainVisible();
   }
@@ -627,6 +655,7 @@ export class Terminal implements TerminalCommandContext {
     if (event.pointerType === 'touch') return; // touchstart has this one
     // Only the primary button counts; a right-click is not a hold.
     if (event.pointerType === 'mouse' && event.button !== 0) return;
+    if (this.isInteractiveTarget(event.target)) return;
     this.beginHold(event.clientX, event.clientY);
   }
 
@@ -636,6 +665,7 @@ export class Terminal implements TerminalCommandContext {
       this.resetTaps();
       return;
     }
+    if (this.isInteractiveTarget(event.target)) return;
     const touch = event.touches[0];
     if (touch) this.beginHold(touch.clientX, touch.clientY);
   }
@@ -647,7 +677,9 @@ export class Terminal implements TerminalCommandContext {
 
   protected onHoldTouchMove(event: TouchEvent): void {
     const touch = event.touches[0];
-    if (touch) this.moveHold(touch.clientX, touch.clientY);
+    if (!touch) return;
+    this.moveHold(touch.clientX, touch.clientY);
+    this.updateSwipeDrag(touch.clientX, touch.clientY);
   }
 
   /**
@@ -661,7 +693,8 @@ export class Terminal implements TerminalCommandContext {
     const wasHold = this.holdFired;
     const moved = this.holdMoved;
     this.cancelHold();
-    if (!wasHold && !moved) this.focusCapture();
+    this.swipeStart = null;
+    if (!wasHold && !moved && !this.isInteractiveTarget(event.target)) this.focusCapture();
   }
 
   /** A real lift: the finger left the glass, so the hold is over. */
@@ -669,9 +702,43 @@ export class Terminal implements TerminalCommandContext {
     const touch = event.changedTouches?.[0];
     const wasHold = this.holdFired;
     const moved = this.holdMoved;
+    const start = this.swipeStart;
+    const dragging = this.swipeDragging();
+    const offset = this.swipeOffsetX();
     this.cancelHold();
+    this.swipeStart = null;
 
-    if (wasHold || moved || !touch) return;
+    if (wasHold || !touch) {
+      this.resetSwipeDrag();
+      return;
+    }
+    if (this.isInteractiveTarget(event.target)) {
+      this.resetSwipeDrag();
+      return;
+    }
+
+    if (dragging) {
+      const shouldSubmit = offset >= 72 && this.input().trim().length > 0;
+      if (shouldSubmit) {
+        this.resetTaps();
+        this.settleCaret();
+        this.finishSwipeSubmit();
+      } else {
+        this.resetSwipeDrag();
+      }
+      return;
+    }
+
+    if (moved && start && this.isSwipeRight(start, touch.clientX, touch.clientY)) {
+      this.resetTaps();
+      if (this.input().trim().length > 0) {
+        this.settleCaret();
+        this.triggerSwipeSubmit();
+      }
+      return;
+    }
+
+    if (moved) return;
     this.registerTap(touch.clientX, touch.clientY);
   }
 
@@ -686,12 +753,15 @@ export class Terminal implements TerminalCommandContext {
    */
   protected onHoldTouchCancel(): void {
     // The timer keeps running; see above.
+    this.resetSwipeDrag();
   }
 
   private beginHold(x: number, y: number): void {
     this.cancelHold();
     this.hideHistoryNav();
+    this.resetSwipeDrag();
     this.holdStart = { x, y };
+    this.swipeStart = { x, y };
     this.holdMoved = false;
     this.holdFired = false;
     this.holdTimer = setTimeout(() => {
@@ -761,6 +831,61 @@ export class Terminal implements TerminalCommandContext {
     }
   }
 
+  /** Don't steal focus/keyboard when the user tapped an interactive control. */
+  private isInteractiveTarget(target: EventTarget | null): boolean {
+    if (!(target instanceof Element)) return false;
+    return !!target.closest('button, a, input, textarea, select, [role="button"], .kanban-card, .kanban-project-card, .kanban-project');
+  }
+
+  /** A deliberate right swipe executes the current input. */
+  private isSwipeRight(start: { x: number; y: number }, endX: number, endY: number): boolean {
+    const dx = endX - start.x;
+    const dy = endY - start.y;
+    return dx >= 72 && Math.abs(dx) > Math.abs(dy) * 1.5;
+  }
+
+  private updateSwipeDrag(x: number, y: number): void {
+    const start = this.swipeStart;
+    if (!start || this.holdFired) return;
+    if (this.input().trim().length === 0) return;
+    const dx = x - start.x;
+    const dy = y - start.y;
+    if (!this.swipeDragging()) {
+      if (dx > 12 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+        this.swipeDragging.set(true);
+      } else {
+        return;
+      }
+    }
+    this.swipeOffsetX.set(Math.max(0, Math.min(dx, 320)));
+  }
+
+  private resetSwipeDrag(): void {
+    this.swipeDragging.set(false);
+    this.swipeOffsetX.set(0);
+  }
+
+  private triggerSwipeSubmit(): void {
+    if (this.swipeExit()) return;
+    this.swipeExit.set(true);
+    setTimeout(() => {
+      this.swipeExit.set(false);
+      void this.submit();
+    }, 160);
+  }
+
+  private finishSwipeSubmit(): void {
+    if (this.swipeExit()) return;
+    this.swipeExit.set(true);
+    // Keep the current drag offset visible; animate the rest via CSS class.
+    this.swipeDragging.set(false);
+    setTimeout(() => {
+      this.swipeExit.set(false);
+      this.resetSwipeDrag();
+      void this.submit();
+    }, 120);
+  }
+
   private showHistoryNav(clientX: number, clientY: number): void {
     /*
       Positioned in host coordinates and clamped so the pill cannot leave the
@@ -795,6 +920,17 @@ export class Terminal implements TerminalCommandContext {
     if (this.historyNav() === null) return;
     if (this.hideTimer !== undefined) clearTimeout(this.hideTimer);
     this.hideTimer = setTimeout(() => this.historyNav.set(null), this.hold.idleMs);
+  }
+
+  private showHistoryToast(label: string, detail: string, tone: 'oldest' | 'newest' | 'middle' | 'draft'): void {
+    this.historyToast.set({ label, detail, tone });
+    if (this.historyToastTimer !== undefined) clearTimeout(this.historyToastTimer);
+    this.historyToastTimer = setTimeout(() => this.historyToast.set(null), 1400);
+  }
+
+  private toastDetail(text: string): string {
+    const oneLine = text.replace(/\s+/g, ' ').trim();
+    return oneLine.length > 28 ? oneLine.slice(0, 27) + '…' : oneLine;
   }
 
   /**
@@ -946,7 +1082,7 @@ export class Terminal implements TerminalCommandContext {
   }
 
   /** Start Google OAuth via gateway; token comes back in URL hash. */
-  kanbanLogin(): void | number {
+  login(): void | number {
     if (typeof window === 'undefined') return 1;
     const gatewayOrigin = this.kanbanGatewayOrigin();
     const returnTo = window.location.origin + window.location.pathname;
@@ -973,15 +1109,47 @@ export class Terminal implements TerminalCommandContext {
   private consumeKanbanTokenFromUrl(): void {
     if (typeof window === 'undefined') return;
     const hash = window.location.hash?.startsWith('#') ? window.location.hash.slice(1) : '';
-    if (!hash) return;
+    if (!hash) {
+      this.syncAccountFromToken(this.kanbanSource.getToken());
+      return;
+    }
     const params = new URLSearchParams(hash);
     const token = params.get('access_token') || params.get('token');
-    if (!token) return;
+    if (!token) {
+      this.syncAccountFromToken(this.kanbanSource.getToken());
+      return;
+    }
     this.kanbanSource.setToken(token);
+    this.syncAccountFromToken(token);
     // Clean the URL so the token doesn't linger in history.
     const clean = window.location.origin + window.location.pathname + window.location.search;
     window.history.replaceState(null, '', clean);
-    this.printOutput(['kanban: logged in (token saved)']);
+    this.printOutput(['logged in (token saved)']);
+  }
+
+  private syncAccountFromToken(token: string | null): void {
+    if (!token) {
+      this.account.set(null);
+      return;
+    }
+    this.account.set(this.accountFromJwt(token));
+  }
+
+  private accountFromJwt(token: string): string | null {
+    try {
+      const parts = token.split('.');
+      if (parts.length < 2) return null;
+      const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+      const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, '=');
+      const json = JSON.parse(atob(padded)) as Record<string, unknown>;
+      const candidate = json['email'] ?? json['preferred_username'] ?? json['name'] ?? json['sub'];
+      if (typeof candidate !== 'string' || !candidate.trim()) return null;
+      const value = candidate.trim();
+      // keep prompt compact
+      return value.includes('@') ? value.split('@')[0] : value;
+    } catch {
+      return null;
+    }
   }
 
   /** Read-only Kanban board snapshot from the project-manager API (via gateway). */
@@ -996,9 +1164,10 @@ export class Terminal implements TerminalCommandContext {
     }
   }
 
-  kanbanLogout(): void {
+  logout(): void {
     this.kanbanSource.clearToken();
-    this.printOutput(['kanban: token cleared']);
+    this.account.set(null);
+    this.printOutput(['logged out (token cleared)']);
   }
 
   async kanbanProjects(): Promise<void | number> {
@@ -1090,6 +1259,25 @@ export class Terminal implements TerminalCommandContext {
     } catch (err) {
       this.printOutput([`kanban: could not update task (${this.errorMessage(err)})`]);
       return 1;
+    }
+  }
+
+  protected async onKanbanTaskMoved(lineIndex: number, event: { taskId: number; statusId: number }): Promise<void> {
+    try {
+      const task = await this.kanbanSource.getTask(event.taskId);
+      if (task.statusId === event.statusId) return;
+      await this.kanbanSource.updateTask(event.taskId, {
+        name: task.name,
+        description: task.description ?? '',
+        projectId: task.projectId,
+        statusId: event.statusId,
+      });
+      const board = await this.kanbanSource.load();
+      this.scrollback.update((lines) =>
+        lines.map((line, i) => (i === lineIndex && line.kind === 'kanban' ? { ...line, kanban: board } : line)),
+      );
+    } catch (err) {
+      this.printOutput([`kanban: could not move task (${this.errorMessage(err)})`]);
     }
   }
 
