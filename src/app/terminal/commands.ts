@@ -30,6 +30,21 @@ export interface TerminalCommandContext {
   showCv(): Promise<void>;
   /** Resolve the current CV and download it as a PDF file. */
   downloadCv(): Promise<void | number>;
+  /** Fetch and show a read-only Kanban board snapshot. */
+  showKanban(): Promise<void | number>;
+  /** Start Google OAuth login flow. */
+  login(): void | number;
+  /** Clear saved auth token. */
+  logout(): void;
+  kanbanProjects(): Promise<void | number>;
+  kanbanStatuses(): Promise<void | number>;
+  kanbanAddProject(title: string, description: string): Promise<void | number>;
+  kanbanAddTask(projectId: number, statusId: number, name: string, description: string): Promise<void | number>;
+  kanbanMoveTask(taskId: number, statusId: number): Promise<void | number>;
+  kanbanEditTask(
+    taskId: number,
+    patch: { name?: string; description?: string; projectId?: number; statusId?: number },
+  ): Promise<void | number>;
   /** The fonts that can be selected, in the order `--list` shows them. */
   fontCatalogue(): readonly FontChoice[];
   /** The family in use right now, whether or not it was saved. */
@@ -163,6 +178,153 @@ const cv: TerminalCommand = {
 
     if (wantsDownload) return context.downloadCv();
     return context.showCv();
+  },
+};
+
+const KANBAN_HELP = [
+  'usage: kanban [command]',
+  '',
+  '  kanban                         show board (read-only)',
+  '  kanban projects                list projects (ids)',
+  '  kanban statuses                list statuses (ids)',
+  '  kanban add-project <title> [description]',
+  '  kanban add-task <projectId> <statusId> <name> [description]',
+  '  kanban move <taskId> <statusId>',
+  '  kanban edit-task <taskId> [--name N] [--desc D] [--status ID] [--project ID]',
+  '',
+  '  note: use `login` / `logout` for authentication',
+];
+
+function asInt(value: string): number | null {
+  if (!/^[0-9]+$/.test(value)) return null;
+  const n = Number(value);
+  return Number.isSafeInteger(n) && n > 0 ? n : null;
+}
+
+/** Google OAuth login (gateway redirect). */
+const login: TerminalCommand = {
+  name: 'login',
+  summary: 'log in via Google',
+  run(context, args) {
+    if (args.length > 0) {
+      context.printOutput(['usage: login']);
+      return EXIT_USAGE;
+    }
+    return context.login();
+  },
+};
+
+/** Clear saved auth token. */
+const logout: TerminalCommand = {
+  name: 'logout',
+  summary: 'log out',
+  run(context, args) {
+    if (args.length > 0) {
+      context.printOutput(['usage: logout']);
+      return EXIT_USAGE;
+    }
+    return context.logout();
+  },
+};
+
+/** Kanban board (read) + basic project/task mutations (PoC). */
+const kanban: TerminalCommand = {
+  name: 'kanban',
+  summary: 'show/manage project board',
+  run(context, args) {
+    const [sub = '', ...rest] = args;
+
+    if (sub === '' ) return context.showKanban();
+    if (sub === '--help' || sub === '-h' || sub === 'help') {
+      context.printOutput(KANBAN_HELP);
+      return;
+    }
+
+    if (sub === 'projects') {
+      if (rest.length > 0) { context.printOutput(['usage: kanban projects']); return EXIT_USAGE; }
+      return context.kanbanProjects();
+    }
+
+    if (sub === 'statuses' || sub === 'status') {
+      if (rest.length > 0) { context.printOutput(['usage: kanban statuses']); return EXIT_USAGE; }
+      return context.kanbanStatuses();
+    }
+
+    if (sub === 'add-project') {
+      const [title, ...descParts] = rest;
+      if (!title) {
+        context.printOutput(['kanban: missing title', 'usage: kanban add-project <title> [description]']);
+        return EXIT_USAGE;
+      }
+      return context.kanbanAddProject(title, descParts.join(' '));
+    }
+
+    if (sub === 'add-task') {
+      const projectId = asInt(rest[0] ?? '');
+      const statusId = asInt(rest[1] ?? '');
+      const name = rest[2];
+      const description = rest.slice(3).join(' ');
+      if (projectId === null || statusId === null || !name) {
+        context.printOutput([
+          'kanban: invalid arguments',
+          'usage: kanban add-task <projectId> <statusId> <name> [description]',
+        ]);
+        return EXIT_USAGE;
+      }
+      return context.kanbanAddTask(projectId, statusId, name, description);
+    }
+
+    if (sub === 'move') {
+      const taskId = asInt(rest[0] ?? '');
+      const statusId = asInt(rest[1] ?? '');
+      if (taskId === null || statusId === null || rest.length !== 2) {
+        context.printOutput(['kanban: invalid arguments', 'usage: kanban move <taskId> <statusId>']);
+        return EXIT_USAGE;
+      }
+      return context.kanbanMoveTask(taskId, statusId);
+    }
+
+    if (sub === 'edit-task') {
+      const taskId = asInt(rest[0] ?? '');
+      if (taskId === null) {
+        context.printOutput(['kanban: missing/invalid taskId', 'usage: kanban edit-task <taskId> [--name N] [--desc D] [--status ID] [--project ID]']);
+        return EXIT_USAGE;
+      }
+      const patch: { name?: string; description?: string; projectId?: number; statusId?: number } = {};
+      for (let i = 1; i < rest.length; i++) {
+        const flag = rest[i];
+        const value = rest[i + 1];
+        if (value === undefined) {
+          context.printOutput([`kanban: ${flag}: missing value`]);
+          return EXIT_USAGE;
+        }
+        if (flag === '--name') { patch.name = value; i++; continue; }
+        if (flag === '--desc' || flag === '--description') { patch.description = value; i++; continue; }
+        if (flag === '--status') {
+          const n = asInt(value); if (n === null) { context.printOutput(['kanban: --status must be a positive integer']); return EXIT_USAGE; }
+          patch.statusId = n; i++; continue;
+        }
+        if (flag === '--project') {
+          const n = asInt(value); if (n === null) { context.printOutput(['kanban: --project must be a positive integer']); return EXIT_USAGE; }
+          patch.projectId = n; i++; continue;
+        }
+        context.printOutput([`kanban: ${flag}: unknown option`, 'try: kanban --help']);
+        return EXIT_USAGE;
+      }
+      if (Object.keys(patch).length === 0) {
+        context.printOutput(['kanban: no changes given', 'usage: kanban edit-task <taskId> [--name N] [--desc D] [--status ID] [--project ID]']);
+        return EXIT_USAGE;
+      }
+      return context.kanbanEditTask(taskId, patch);
+    }
+
+    if (sub.startsWith('-')) {
+      context.printOutput([`kanban: ${sub}: unknown option`, 'try: kanban --help']);
+      return EXIT_USAGE;
+    }
+
+    context.printOutput([`kanban: ${sub}: unknown command`, 'try: kanban --help']);
+    return EXIT_USAGE;
   },
 };
 
@@ -344,6 +506,9 @@ export const TERMINAL_COMMANDS: readonly TerminalCommand[] = [
   help,
   neofetch,
   cv,
+  login,
+  logout,
+  kanban,
   font,
 ];
 

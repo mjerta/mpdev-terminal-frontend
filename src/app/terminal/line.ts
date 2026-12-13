@@ -1,4 +1,5 @@
 import { CvProfile } from './cv/cv.model';
+import { KanbanBoard } from './kanban/kanban.model';
 
 /**
  * Which prompt a line was typed at, or none at all. `primary` is PS1 (the
@@ -11,7 +12,7 @@ import { CvProfile } from './cv/cv.model';
  * need more structure than the monospace `output` strings. Everything else stays
  * a string on purpose, so the common case keeps needing no cell measurement.
  */
-export type LineKind = 'primary' | 'continuation' | 'output' | 'neofetch' | 'cv';
+export type LineKind = 'primary' | 'continuation' | 'output' | 'neofetch' | 'cv' | 'kanban';
 
 /** One physical line of scrollback, in the shape the template renders it. */
 export interface RenderLine {
@@ -27,6 +28,8 @@ export interface RenderLine {
   readonly uptimeMs?: number;
   /** For `cv` only: the resolved snapshot the YAML component should render. */
   readonly cv?: CvProfile;
+  /** For `kanban` only: the fetched board snapshot to render. */
+  readonly kanban?: KanbanBoard;
   /**
    * For a primary prompt: whether the previous command had failed at the moment
    * this line was echoed, which decides `❯` vs `✗`.
