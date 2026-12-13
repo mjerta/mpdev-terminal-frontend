@@ -7,6 +7,8 @@ export type MenuAction =
   | { kind: 'theme'; id: string }
   | { kind: 'font'; id: string };
 
+type Section = 'root' | 'theme' | 'font' | 'cv' | 'kanban';
+
 @Component({
   selector: 'app-menu',
   standalone: true,
@@ -23,7 +25,7 @@ export class Menu {
   readonly action = output<MenuAction>();
 
   protected readonly isOpen = signal(false);
-  protected readonly section = signal<'root' | 'theme' | 'font'>('root');
+  protected readonly section = signal<Section>('root');
 
   protected readonly currentThemeName = computed(
     () => this.themes().find((t) => t.id === this.themeId())?.name ?? this.themeId(),
@@ -44,7 +46,7 @@ export class Menu {
     this.section.set('root');
   }
 
-  protected openSection(section: 'theme' | 'font'): void {
+  protected openSection(section: Section): void {
     this.section.set(section);
   }
 
